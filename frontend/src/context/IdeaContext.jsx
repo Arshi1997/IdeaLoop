@@ -1,213 +1,168 @@
-
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useState,
-  useEffect
 } from "react";
 
-import sampleIdeas from "../data/sampleIdeas";
+import {
+  deleteIdeaApi,
+  fetchIdeas,
+  formatApiError,
+  getSessionActor,
+} from "../api/idealoopApi";
 
 const IdeaContext = createContext(null);
+const DRAFTS_STORAGE_KEY = "idealoop-drafts";
 
-function normalizeIdea(idea) {
+function loadDrafts() {
+  try {
+    const raw = localStorage.getItem(DRAFTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
-  const sample = sampleIdeas.find(
-    (item) => item.id === idea.id
-  );
-
-  const normalized = {
-    ...sample,
-    ...idea
-  };
-
+function normalizeBackendIdea(idea) {
   return {
-    ...normalized,
+    ...idea,
+    version: idea.current_version ?? 1,
+    submittedBy: idea.submitter || "anonymous",
+    email: idea.submitter || "",
+    score: idea.ai_overall ?? null,
+    adminScore: idea.has_override ? idea.overall : null,
+    effectiveScore: idea.overall ?? null,
+    progress: idea.progress ?? 0,
+    isDraft: false,
+  };
+}
 
-    status: normalized.status === "Parked"
-      ? "On Hold"
-      : normalized.status,
-
-    aiScores: normalized.aiScores ?? null,
-
-    score: normalized.aiScores
-      ? sample && !idea.aiScores
-        ? sample.score
-        : normalized.score
-      : null,
-
-    adminScores: normalized.adminScores ?? null,
-    adminScore: normalized.adminScore ?? null,
-
-    aiScoreAccepted: normalized.aiScoreAccepted ?? {},
-    overrideReason: normalized.overrideReason ?? "",
-    adminFeedback: normalized.adminFeedback ?? "",
-
-    aiRecommendations:
-      normalized.aiRecommendations ?? [],
-
-    reviewHistory: normalized.reviewHistory ?? [],
-    versionHistory: normalized.versionHistory ?? [],
-
-    // Deletion information
-
-    isDeleted: normalized.isDeleted ?? false,
-    deletedBy: normalized.deletedBy ?? null,
-    deletedAt: normalized.deletedAt ?? null
+function normalizeDraft(draft) {
+  return {
+    ...draft,
+    version: 1,
+    current_version: 1,
+    status: "Draft",
+    submittedBy: draft.submittedBy || draft.email || "anonymous",
+    score: null,
+    adminScore: null,
+    effectiveScore: null,
+    progress: 0,
+    isDraft: true,
   };
 }
 
 export function IdeaProvider({ children }) {
-
-  const [allIdeas, setIdeas] = useState(() => {
-
-    try {
-
-      const saved = localStorage.getItem(
-        "idealoop-ideas"
-      );
-
-      const records = saved
-        ? JSON.parse(saved)
-        : sampleIdeas;
-
-      return records.map(normalizeIdea);
-
-    } catch {
-
-      return sampleIdeas.map(normalizeIdea);
-
-    }
-
-  });
+  const [backendIdeas, setBackendIdeas] = useState([]);
+  const [drafts, setDrafts] = useState(loadDrafts);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    try {
+      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [drafts]);
 
-    localStorage.setItem(
-      "idealoop-ideas",
-      JSON.stringify(allIdeas)
-    );
+  const refreshIdeas = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await fetchIdeas();
+      setBackendIdeas(Array.isArray(data) ? data.map(normalizeBackendIdea) : []);
+    } catch (err) {
+      setError(formatApiError(err, "Unable to reach IdeaLoop backend."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  }, [allIdeas]);
+  useEffect(() => {
+    refreshIdeas();
+  }, [refreshIdeas]);
 
-  // Display only active ideas
+  const ideas = [...backendIdeas, ...drafts.map(normalizeDraft)];
 
-  const ideas = allIdeas.filter(
-    (idea) => !idea.isDeleted
+  const getIdeaById = useCallback(
+    (id) => ideas.find((idea) => idea.id === id),
+    [ideas]
   );
 
-  // Retain deleted ideas for audit purposes
+  const saveDraft = useCallback((draftData) => {
+    const id = draftData.id || `DRAFT-${crypto.randomUUID().slice(0, 8)}`;
+    const record = normalizeDraft({
+      ...draftData,
+      id,
+      updatedAt: new Date().toISOString(),
+    });
+    setDrafts((prev) => {
+      const exists = prev.some((d) => d.id === id);
+      return exists ? prev.map((d) => (d.id === id ? record : d)) : [record, ...prev];
+    });
+    return record;
+  }, []);
 
-  const deletedIdeas = allIdeas.filter(
-    (idea) => idea.isDeleted
-  );
+  const removeDraft = useCallback((draftId) => {
+    setDrafts((prev) => prev.filter((d) => d.id !== draftId));
+  }, []);
 
-  const addIdea = (idea) => {
-
-    setIdeas((previous) => [
-      ...previous,
-      normalizeIdea(idea)
-    ]);
-
-  };
-
-  const updateIdea = (id, updatedData) => {
-
-    setIdeas((previous) =>
-      previous.map((idea) =>
-        idea.id === id && !idea.isDeleted
-          ? { ...idea, ...updatedData }
-          : idea
-      )
-    );
-
-  };
-
-  const getIdeaById = (id) => {
-
-    return ideas.find(
-      (idea) => idea.id === id
-    );
-
-  };
-
-  // Check delete permissions
-
-  const canDeleteIdea = (idea) => {
-
-    if (!idea || idea.isDeleted) {
+  const canDeleteIdea = useCallback((idea) => {
+    if (!idea) {
       return false;
     }
-
-    const role = sessionStorage.getItem("role");
-    const email = sessionStorage.getItem("email");
-
+    const { email, uiRole } = getSessionActor();
     if (!email) {
       return false;
     }
-
-    if (role === "Admin") {
-      return idea.status !== "Draft";
+    if (idea.isDraft || idea.status === "Draft") {
+      return (idea.email || "").toLowerCase() === email.toLowerCase();
     }
-
-    if (role === "User") {
-
-      const allowedStatuses = [
-        "Draft",
-        "Under Review",
-        "Needs Revision"
-      ];
-
-      return (
-        idea.email === email &&
-        allowedStatuses.includes(idea.status)
-      );
-
+    if (uiRole === "Admin") {
+      return true;
     }
+    const isOwner =
+      (idea.submitter || "").toLowerCase() === email.toLowerCase() ||
+      (idea.contributors || []).some((c) => c.toLowerCase() === email.toLowerCase());
+    return isOwner && ["Submitted", "Needs Revision"].includes(idea.status);
+  }, []);
 
-    return false;
-  };
-
-  // Soft delete an idea
-
-  const deleteIdea = (id) => {
-
-    const idea = allIdeas.find(
-      (item) => item.id === id
-    );
-
-    if (!canDeleteIdea(idea)) {
-      return false;
-    }
-
-    setIdeas((previous) =>
-      previous.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              isDeleted: true,
-              deletedBy:
-                sessionStorage.getItem("email"),
-              deletedAt:
-                new Date().toISOString()
-            }
-          : item
-      )
-    );
-
-    return true;
-  };
+  const deleteIdea = useCallback(
+    async (id) => {
+      const target = ideas.find((item) => item.id === id);
+      if (!canDeleteIdea(target)) {
+        return false;
+      }
+      if (target.isDraft || target.status === "Draft") {
+        removeDraft(id);
+        return true;
+      }
+      const { actor, backendRole } = getSessionActor();
+      await deleteIdeaApi(id, actor, backendRole);
+      await refreshIdeas();
+      return true;
+    },
+    [ideas, canDeleteIdea, removeDraft, refreshIdeas]
+  );
 
   return (
     <IdeaContext.Provider
       value={{
         ideas,
-        deletedIdeas,
-        addIdea,
-        updateIdea,
+        backendIdeas,
+        drafts,
+        loading,
+        error,
+        refreshIdeas,
         getIdeaById,
+        saveDraft,
+        removeDraft,
         deleteIdea,
-        canDeleteIdea
+        canDeleteIdea,
       }}
     >
       {children}
@@ -217,7 +172,5 @@ export function IdeaProvider({ children }) {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useIdeas() {
-
   return useContext(IdeaContext);
-
 }

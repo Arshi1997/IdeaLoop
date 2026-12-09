@@ -202,6 +202,26 @@
   color: #64748b;
 }
 
+.status-badge.submitted {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.status-badge.in-progress {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.status-badge.delivered {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.status-badge.merged {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
 .status-badge.needs-revision {
   background: #ffedd5;
   color: #c2410c;

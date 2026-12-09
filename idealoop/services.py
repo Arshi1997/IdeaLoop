@@ -7,7 +7,7 @@
 from contextlib import contextmanager
 
 from . import similarity
-from .agent import run_playbook
+from .agent import run_copilot, run_playbook
 from sqlalchemy import func
 from .config import SIMILAR_TOP_K, WEIGHTS
 from .db import (AuditEvent, Comment, Evaluation, Idea, IdeaLink, IdeaVersion, ImpactMetric, MergeProposal, Milestone,
@@ -509,6 +509,86 @@ def _impact_row(m: ImpactMetric) -> dict:
 
 STAGE = {"Submitted": 0, "Under Review": 1, "Needs Revision": 1, "Parked": 1, "Merged": 1,
          "Approved": 2, "In Progress": 2, "Delivered": 3}
+
+
+def _idea_summary(db, i: Idea) -> dict:
+    """List view of an idea with latest score summary, metadata, and milestone progress."""
+    ev = latest_evaluation(db, i.id)
+    ms = db.query(Milestone).filter_by(idea_id=i.id).all()
+    done_count = sum(1 for m in ms if m.done)
+    total_count = len(ms)
+    if total_count:
+        progress = round(100 * done_count / total_count)
+    elif i.status == "Delivered":
+        progress = 100
+    else:
+        progress = 0
+    has_override = bool(ev and db.query(ScoreOverride).filter_by(evaluation_id=ev.id).count() > 0)
+    ai_overall = weighted_overall(ev.scores) if ev and ev.scores else None
+    return {
+        **idea_dict(i),
+        "submitter": i.submitter,
+        "contributors": i.contributors or [],
+        "owner": i.owner,
+        "reviewer": i.reviewer,
+        "created_at": i.created_at,
+        "ai_status": "done" if ev else "pending",
+        "ai_overall": ai_overall,
+        "overall": ev.overall if ev else None,
+        "recommendation": ev.recommendation if ev else None,
+        "has_override": has_override,
+        "milestone_done": done_count,
+        "milestone_total": total_count,
+        "progress": progress,
+    }
+
+
+def list_ideas_summary(db, status: str = "") -> list[dict]:
+    q = db.query(Idea).order_by(Idea.id)
+    ideas = q.all()
+    if status:
+        ideas = [i for i in ideas if i.status == status]
+    return [_idea_summary(db, i) for i in ideas]
+
+
+def delete_idea(db, idea_id: str, actor: str, role: str) -> dict:
+    idea = _get(db, idea_id)
+    if role not in {"reviewer", "committee"}:
+        is_owner = actor in (idea.contributors or []) or idea.submitter == actor
+        if not is_owner or idea.status not in EDITABLE_STATUSES:
+            raise PermissionError("You do not have permission to delete this idea.")
+    ev_ids = [e.id for e in db.query(Evaluation.id).filter_by(idea_id=idea_id)]
+    if ev_ids:
+        db.query(ScoreOverride).filter(ScoreOverride.evaluation_id.in_(ev_ids)).delete(synchronize_session=False)
+    for model in (Evaluation, IdeaVersion, Comment, Milestone, StatusUpdate, ImpactMetric, Notification):
+        db.query(model).filter_by(idea_id=idea_id).delete(synchronize_session=False)
+    db.query(IdeaLink).filter((IdeaLink.idea_a == idea_id) | (IdeaLink.idea_b == idea_id)).delete(synchronize_session=False)
+    db.query(Idea).filter_by(parent_id=idea_id).update({"parent_id": None}, synchronize_session=False)
+    for mp in db.query(MergeProposal).filter_by(status="proposed"):
+        if idea_id in (mp.child_ids or []):
+            remaining = [c for c in mp.child_ids if c != idea_id]
+            if len(remaining) < 2:
+                mp.status = "rejected"
+            else:
+                mp.child_ids = remaining
+    title = idea.title
+    db.delete(idea)
+    audit(db, idea_id, actor, "deleted", title=title, role=role)
+    db.flush()
+    return {"deleted": idea_id}
+
+
+def list_audit_events(db, limit: int = 100) -> list[dict]:
+    rows = db.query(AuditEvent).order_by(AuditEvent.id.desc()).limit(limit).all()
+    return [{"id": a.id, "idea_id": a.idea_id, "actor": a.actor, "action": a.action,
+             "detail": a.detail, "at": a.created_at} for a in rows]
+
+
+def chat_with_copilot(message: str) -> dict:
+    if not message.strip():
+        raise WorkflowError("Message cannot be empty.")
+    res = run_copilot(message.strip())
+    return {"reply": str(res.content or "")}
 
 
 def dashboard(db) -> dict:

@@ -1,37 +1,59 @@
 export const evaluationMetrics = [
   {
-    key: "businessImpact",
-    label: "Business Impact"
+    key: "business_impact",
+    label: "Business Impact",
+    weight: 0.25,
   },
   {
-    key: "technicalFeasibility",
-    label: "Technical Feasibility"
+    key: "technical_feasibility",
+    label: "Technical Feasibility",
+    weight: 0.2,
   },
   {
-    key: "costEffort",
-    label: "Cost & Effort"
+    key: "cost_effort",
+    label: "Cost & Effort",
+    weight: 0.15,
   },
   {
-    key: "innovationUniqueness",
-    label: "Innovation & Uniqueness"
+    key: "innovation",
+    label: "Innovation & Uniqueness",
+    weight: 0.1,
   },
   {
-    key: "clarityCompleteness",
-    label: "Clarity and Completeness"
+    key: "clarity_completeness",
+    label: "Clarity & Completeness",
+    weight: 0.15,
   },
   {
-    key: "scalabilityReusability",
-    label: "Scalability and Reusability"
-  }
+    key: "scalability_reusability",
+    label: "Scalability & Reusability",
+    weight: 0.15,
+  },
 ];
 
-export function calculateOverallScore(scores) {
-  const values = evaluationMetrics.map(
-    (metric) => Number(scores[metric.key])
-  );
+export function calculateOverallScore(scores, weightsOverride = null) {
+  if (!scores) {
+    return null;
+  }
 
-  return Number(
-    (values.reduce((sum, score) => sum + score, 0)
-      / values.length).toFixed(2)
-  );
+  let weightedSum = 0;
+  let totalWeight = 0;
+
+  for (const metric of evaluationMetrics) {
+    const raw = scores[metric.key];
+    const value =
+      raw && typeof raw === "object" ? Number(raw.score) : Number(raw);
+    if (!Number.isFinite(value)) {
+      return null;
+    }
+    const weight = weightsOverride?.[metric.key] ?? metric.weight;
+    weightedSum += value * weight;
+    totalWeight += weight;
+  }
+
+  if (totalWeight <= 0) {
+    return null;
+  }
+
+  return Number((weightedSum / totalWeight).toFixed(2));
 }

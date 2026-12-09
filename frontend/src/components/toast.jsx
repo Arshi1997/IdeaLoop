@@ -8,7 +8,7 @@ import {
   X
 } from "lucide-react";
 
-import "./Toast.css";
+import "./toast.css";
 
 let toastId = 0;
 

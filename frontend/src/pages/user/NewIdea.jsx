@@ -1,197 +1,265 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AlertTriangle, Sparkles, Users } from "lucide-react";
 
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useIdeas } from "../../context/IdeaContext";
+import {
+  checkSimilarWhileTyping,
+  formatApiError,
+  getSessionActor,
+  joinIdea,
+  submitIdea,
+} from "../../api/idealoopApi";
 import toast from "../../components/toast";
 
-function NewIdea() {
-
-  const navigate = useNavigate();
-  const { addIdea } = useIdeas();
-
-  const [error, setError] = useState("");
-
-  const [form, setForm] = useState({
-    title: "",
-    department: "",
-    category: "",
-    problem: "",
-    solution: "",
-    impact: "",
-    techStack: "",
-    cost: "",
-    effort: "",
-    timeline: "",
-    futureScope: "",
-    risks: ""
-  });
-
-  const handleChange = (event) => {
-
-    const { name, value } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]: value
-    }));
-
-    setError("");
-  };
-
-const saveIdea = (status) => {
-
-  setError("");
-
-  const draftRequiredFields = [
-    { key: "title", label: "Idea Title" },
-    { key: "department", label: "Department" },
-    { key: "category", label: "Category" }
-  ];
-
-  const submissionRequiredFields = [
-    {
-      key: "problem",
-      label: "Problem Statement / Description"
-    },
-    {
-      key: "solution",
-      label: "Proposed Solution"
-    },
-    {
-      key: "impact",
-      label: "Expected Business Impact"
-    },
-    {
-      key: "techStack",
-      label: "Technology Stack"
-    },
-    {
-      key: "cost",
-      label: "Estimated Cost"
-    },
-    {
-      key: "effort",
-      label: "Estimated Effort"
-    },
-    {
-      key: "timeline",
-      label: "Implementation Timeline"
-    }
-  ];
-
-  const requiredFields =
-    status === "Draft"
-      ? draftRequiredFields
-      : [
-          ...draftRequiredFields,
-          ...submissionRequiredFields
-        ];
-
-  const missingFields = requiredFields.filter(
-    (field) => !form[field.key]?.trim()
-  );
-
-  if (missingFields.length > 0) {
-
-    setError(
-      `Please complete the following mandatory fields: ${
-        missingFields
-          .map((field) => field.label)
-          .join(", ")
-      }.`
-    );
-
-    toast.error(
-      "Please complete all mandatory fields.",
-      { id: "idea-validation" }
-    );
-
-    return;
-  }
-
-  const email = sessionStorage.getItem("email");
-
-  if (!email) {
-
-    setError("Session expired. Please login again.");
-
-    toast.error("Session expired. Please login again.");
-
-    return;
-  }
-
-  const newIdea = {
-    ...form,
-
-    id: `IDEA-${crypto.randomUUID().slice(0, 8)}`,
-
-    email: email,
-
-    submittedBy: email.split("@")[0],
-
-    version: "1.0",
-
-    score: null,
-
-    status: status,
-
-    progress: 0,
-
-    submittedDate: new Date().toISOString()
-  };
-
-  addIdea(newIdea);
-
-  // Display success toast
-
-  if (status === "Draft") {
-
-    toast.success("Draft saved successfully!");
-
-  } else {
-
-    toast.success("Idea submitted successfully!");
-
-  }
-
-  navigate("/user/my-ideas");
+const EMPTY_FORM = {
+  title: "",
+  department: "",
+  category: "",
+  problem: "",
+  solution: "",
+  impact: "",
+  techStack: "",
+  cost: "",
+  effort: "",
+  timeline: "",
+  futureScope: "",
+  risks: "",
 };
 
+function buildDescription(form) {
+  const parts = [];
+  if (form.problem?.trim()) {
+    parts.push(`Problem Statement:\n${form.problem.trim()}`);
+  }
+  if (form.solution?.trim()) {
+    parts.push(`Proposed Solution:\n${form.solution.trim()}`);
+  }
+  const meta = [
+    form.category?.trim() && `Category: ${form.category.trim()}`,
+    form.techStack?.trim() && `Tech Stack: ${form.techStack.trim()}`,
+    form.cost?.trim() && `Estimated Cost: ${form.cost.trim()}`,
+    form.effort?.trim() && `Estimated Effort: ${form.effort.trim()}`,
+    form.timeline?.trim() && `Timeline: ${form.timeline.trim()}`,
+  ].filter(Boolean);
+  if (meta.length) {
+    parts.push(meta.join(" | "));
+  }
+  if (form.futureScope?.trim()) {
+    parts.push(`Future Scope:\n${form.futureScope.trim()}`);
+  }
+  if (form.risks?.trim()) {
+    parts.push(`Risks & Dependencies:\n${form.risks.trim()}`);
+  }
+  return parts.join("\n\n");
+}
+
+function NewIdea() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const draftId = searchParams.get("draftId");
+
+  const { drafts, saveDraft, removeDraft, refreshIdeas } = useIdeas();
+
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [similarHints, setSimilarHints] = useState([]);
+  const [duplicateState, setDuplicateState] = useState(null);
+  const [joinNote, setJoinNote] = useState("");
+
+  const [form, setForm] = useState(() => {
+    if (draftId) {
+      const existing = drafts.find((d) => d.id === draftId);
+      if (existing) {
+        return { ...EMPTY_FORM, ...existing };
+      }
+    }
+    return EMPTY_FORM;
+  });
+
+  useEffect(() => {
+    const queryText = [form.title, form.problem, form.solution]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+
+    if (queryText.length < 12) {
+      setSimilarHints([]);
+      return undefined;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkSimilarWhileTyping(queryText);
+        setSimilarHints(res?.matches || []);
+      } catch {
+        // Ignore background hint errors
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [form.title, form.problem, form.solution]);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setForm((previous) => ({ ...previous, [name]: value }));
+    setError("");
+    setDuplicateState(null);
+  };
+
+  const validateFields = (isDraft) => {
+    const draftRequired = [
+      { key: "title", label: "Idea Title" },
+      { key: "department", label: "Department" },
+      { key: "category", label: "Category" },
+    ];
+    const submitRequired = [
+      { key: "problem", label: "Problem Statement / Description" },
+      { key: "solution", label: "Proposed Solution" },
+      { key: "impact", label: "Expected Business Impact" },
+      { key: "techStack", label: "Technology Stack" },
+      { key: "cost", label: "Estimated Cost" },
+      { key: "effort", label: "Estimated Effort" },
+      { key: "timeline", label: "Implementation Timeline" },
+    ];
+
+    const required = isDraft ? draftRequired : [...draftRequired, ...submitRequired];
+    return required.filter((field) => !form[field.key]?.trim());
+  };
+
+  const handleSaveDraft = () => {
+    setError("");
+    const missing = validateFields(true);
+    if (missing.length > 0) {
+      setError(
+        `Please complete the following mandatory fields: ${missing
+          .map((f) => f.label)
+          .join(", ")}.`
+      );
+      toast.error("Please complete all mandatory fields.", { id: "idea-validation" });
+      return;
+    }
+
+    const { email, actor } = getSessionActor();
+    if (!email) {
+      setError("Session expired. Please login again.");
+      toast.error("Session expired. Please login again.");
+      return;
+    }
+
+    saveDraft({
+      ...form,
+      id: draftId || undefined,
+      email,
+      submittedBy: actor,
+    });
+    toast.success("Draft saved locally!");
+    navigate("/user/my-ideas");
+  };
+
+  const submitToBackend = async (confirmNew = false) => {
+    setError("");
+    const missing = validateFields(false);
+    if (missing.length > 0) {
+      setError(
+        `Please complete the following mandatory fields: ${missing
+          .map((f) => f.label)
+          .join(", ")}.`
+      );
+      toast.error("Please complete all mandatory fields.", { id: "idea-validation" });
+      return;
+    }
+
+    const { email, actor } = getSessionActor();
+    if (!email) {
+      setError("Session expired. Please login again.");
+      toast.error("Session expired. Please login again.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await submitIdea({
+        title: form.title.trim(),
+        department: form.department.trim(),
+        description: buildDescription(form),
+        expected_impact: form.impact.trim(),
+        submitter: actor,
+        run_ai: true,
+        confirm_new: confirmNew,
+      });
+
+      if (result.status === "possible_duplicate") {
+        setDuplicateState(result);
+        toast.info(result.message || "Similar ideas already exist.");
+        return;
+      }
+
+      if (draftId) {
+        removeDraft(draftId);
+      }
+      await refreshIdeas();
+
+      if (result.ai_status === "pending") {
+        toast.info(
+          "Idea saved, but AI analysis is currently pending. You can retry it from the idea page."
+        );
+      } else {
+        toast.success("Idea submitted and evaluated by IdeaLoop AI!");
+      }
+
+      navigate(`/user/ideas/${encodeURIComponent(result.idea.id)}`);
+    } catch (err) {
+      const msg = formatApiError(err, "Failed to submit idea.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleJoinExisting = async (targetIdeaId) => {
+    const { actor } = getSessionActor();
+    setSubmitting(true);
+    try {
+      await joinIdea(targetIdeaId, actor, joinNote);
+      if (draftId) {
+        removeDraft(draftId);
+      }
+      await refreshIdeas();
+      toast.success(`Joined ${targetIdeaId} as a contributor!`);
+      navigate(`/user/ideas/${encodeURIComponent(targetIdeaId)}`);
+    } catch (err) {
+      const msg = formatApiError(err, "Failed to join existing idea.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = (event) => {
-
     event.preventDefault();
-
-    saveIdea("Under Review");
+    submitToBackend(false);
   };
 
   return (
     <div>
-
       <div className="page-header">
         <div>
-          <h1>Submit New Idea</h1>
-          <p>Share your innovation with the organization.</p>
+          <h1>{draftId ? "Edit Draft Idea" : "Submit New Idea"}</h1>
+          <p>
+            Share your innovation with the organization. IdeaLoop checks for duplicates
+            and scores your idea automatically.
+          </p>
         </div>
       </div>
 
-      <form
-        className="content-card idea-form"
-        onSubmit={handleSubmit}
-        noValidate
-      >
-
+      <form className="content-card idea-form" onSubmit={handleSubmit} noValidate>
         <div className="section-header">
           <h2>Idea Information</h2>
-          <span className="muted-text">Version 1.0</span>
+          <span className="muted-text">Version 1</span>
         </div>
-
-        {/* Mandatory field information */}
-
-        <div className="form-validation-info">
-
-        </div>
-
-        {/* Validation error message */}
 
         {error && (
           <div className="error-message" role="alert">
@@ -199,16 +267,110 @@ const saveIdea = (status) => {
           </div>
         )}
 
+        {similarHints.length > 0 && !duplicateState && (
+          <div className="similar-hint-box">
+            <div className="hint-header">
+              <Sparkles size={16} />
+              <strong>{similarHints.length} similar idea(s) already exist:</strong>
+            </div>
+            <ul>
+              {similarHints.map((hit) => (
+                <li key={hit.id}>
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => navigate(`/user/ideas/${encodeURIComponent(hit.id)}`)}
+                  >
+                    {hit.id}: {hit.title}
+                  </button>{" "}
+                  <span className="muted-text">
+                    ({hit.status}, {Math.round((hit.similarity || 0) * 100)}% text match)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {duplicateState && (
+          <div className="duplicate-warning-box" role="region" aria-label="Duplicate ideas detected">
+            <div className="hint-header">
+              <AlertTriangle size={18} />
+              <strong>Possible Duplicate Detected</strong>
+            </div>
+            <p>{duplicateState.message}</p>
+
+            <div className="field" style={{ marginTop: "12px", marginBottom: "12px" }}>
+              <label htmlFor="joinNote">Optional note if joining an existing idea</label>
+              <input
+                id="joinNote"
+                value={joinNote}
+                onChange={(e) => setJoinNote(e.target.value)}
+                placeholder="Describe what you would contribute to the existing idea..."
+              />
+            </div>
+
+            <div className="duplicate-match-list">
+              {(duplicateState.matches || []).map((m) => (
+                <div key={m.id} className="duplicate-match-card">
+                  <div>
+                    <strong>
+                      {m.id}: {m.title}
+                    </strong>{" "}
+                    <span className="status-badge">{m.relation}</span>{" "}
+                    <span className="muted-text">
+                      ({m.status}, {Math.round((m.similarity || 0) * 100)}% match)
+                    </span>
+                    <p className="muted-text" style={{ marginTop: "6px" }}>
+                      {m.explanation}
+                    </p>
+                  </div>
+                  <div className="table-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => navigate(`/user/ideas/${encodeURIComponent(m.id)}`)}
+                    >
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={submitting}
+                      onClick={() => handleJoinExisting(m.id)}
+                    >
+                      <Users size={15} />
+                      Join Existing Idea
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="form-actions" style={{ marginTop: "14px", paddingTop: "12px" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={submitting}
+                onClick={() => setDuplicateState(null)}
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={submitting}
+                onClick={() => submitToBackend(true)}
+              >
+                {submitting ? "Submitting..." : "Submit Anyway"}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="form-grid">
-
-          {/* Idea Title */}
-
           <div className="field full-width">
-
-            <label htmlFor="title">
-              Idea Title *
-            </label>
-
+            <label htmlFor="title">Idea Title *</label>
             <input
               id="title"
               name="title"
@@ -217,17 +379,10 @@ const saveIdea = (status) => {
               placeholder="Enter idea title"
               required
             />
-
           </div>
 
-          {/* Department */}
-
           <div className="field">
-
-            <label htmlFor="department">
-              Department *
-            </label>
-
+            <label htmlFor="department">Department *</label>
             <select
               id="department"
               name="department"
@@ -235,28 +390,22 @@ const saveIdea = (status) => {
               onChange={handleChange}
               required
             >
-
               <option value="">Select Department</option>
               <option>QA</option>
+              <option>Dev</option>
               <option>Development</option>
               <option>DevOps</option>
+              <option>DBA</option>
+              <option>PMO</option>
               <option>Finance</option>
               <option>HR</option>
               <option>Admin</option>
               <option>Other</option>
-
             </select>
-
           </div>
 
-          {/* Category */}
-
           <div className="field">
-
-            <label htmlFor="category">
-              Category *
-            </label>
-
+            <label htmlFor="category">Category *</label>
             <select
               id="category"
               name="category"
@@ -264,7 +413,6 @@ const saveIdea = (status) => {
               onChange={handleChange}
               required
             >
-
               <option value="">Select Category</option>
               <option>Automation</option>
               <option>Artificial Intelligence</option>
@@ -272,19 +420,11 @@ const saveIdea = (status) => {
               <option>Cost Optimization</option>
               <option>Security</option>
               <option>Other</option>
-
             </select>
-
           </div>
 
-          {/* Problem Statement / Description */}
-
           <div className="field full-width">
-
-            <label htmlFor="problem">
-              Problem Statement / Description *
-            </label>
-
+            <label htmlFor="problem">Problem Statement / Description *</label>
             <textarea
               id="problem"
               name="problem"
@@ -294,17 +434,10 @@ const saveIdea = (status) => {
               placeholder="Describe the existing problem"
               required
             />
-
           </div>
 
-          {/* Proposed Solution */}
-
           <div className="field full-width">
-
-            <label htmlFor="solution">
-              Proposed Solution *
-            </label>
-
+            <label htmlFor="solution">Proposed Solution *</label>
             <textarea
               id="solution"
               name="solution"
@@ -314,17 +447,10 @@ const saveIdea = (status) => {
               placeholder="Describe your proposed solution"
               required
             />
-
           </div>
 
-          {/* Expected Business Impact */}
-
           <div className="field full-width">
-
-            <label htmlFor="impact">
-              Expected Business Impact *
-            </label>
-
+            <label htmlFor="impact">Expected Business Impact *</label>
             <textarea
               id="impact"
               name="impact"
@@ -334,17 +460,10 @@ const saveIdea = (status) => {
               placeholder="Cost savings, time savings, productivity..."
               required
             />
-
           </div>
 
-          {/* Technology Stack */}
-
           <div className="field">
-
-            <label htmlFor="techStack">
-              Technology Stack *
-            </label>
-
+            <label htmlFor="techStack">Technology Stack *</label>
             <input
               id="techStack"
               name="techStack"
@@ -353,36 +472,22 @@ const saveIdea = (status) => {
               placeholder="Python, React, AI..."
               required
             />
-
           </div>
 
-          {/* Estimated Cost */}
-
           <div className="field">
-
-            <label htmlFor="cost">
-              Estimated Cost *
-            </label>
-
+            <label htmlFor="cost">Estimated Cost *</label>
             <input
               id="cost"
               name="cost"
               value={form.cost}
               onChange={handleChange}
-              placeholder="Example: ₹10,000"
+              placeholder="Example: $5,000"
               required
             />
-
           </div>
 
-          {/* Estimated Effort */}
-
           <div className="field">
-
-            <label htmlFor="effort">
-              Estimated Effort *
-            </label>
-
+            <label htmlFor="effort">Estimated Effort *</label>
             <input
               id="effort"
               name="effort"
@@ -391,17 +496,10 @@ const saveIdea = (status) => {
               placeholder="Example: 40 hours"
               required
             />
-
           </div>
 
-          {/* Implementation Timeline */}
-
           <div className="field">
-
-            <label htmlFor="timeline">
-              Implementation Timeline *
-            </label>
-
+            <label htmlFor="timeline">Implementation Timeline *</label>
             <input
               id="timeline"
               name="timeline"
@@ -410,17 +508,10 @@ const saveIdea = (status) => {
               placeholder="Example: 2 weeks"
               required
             />
-
           </div>
 
-          {/* Future Expansion Scope - Optional */}
-
           <div className="field full-width">
-
-            <label htmlFor="futureScope">
-              Future Expansion Scope
-            </label>
-
+            <label htmlFor="futureScope">Future Expansion Scope</label>
             <textarea
               id="futureScope"
               name="futureScope"
@@ -429,17 +520,10 @@ const saveIdea = (status) => {
               onChange={handleChange}
               placeholder="Describe possible future enhancements (optional)"
             />
-
           </div>
 
-          {/* Risks and Dependencies - Optional */}
-
           <div className="field full-width">
-
-            <label htmlFor="risks">
-              Risks and Dependencies
-            </label>
-
+            <label htmlFor="risks">Risks and Dependencies</label>
             <textarea
               id="risks"
               name="risks"
@@ -448,18 +532,14 @@ const saveIdea = (status) => {
               onChange={handleChange}
               placeholder="Describe potential risks and dependencies (optional)"
             />
-
           </div>
-
         </div>
 
-        {/* Form Actions */}
-
         <div className="form-actions">
-
           <button
             type="button"
             className="secondary-button"
+            disabled={submitting}
             onClick={() => navigate("/user/my-ideas")}
           >
             Cancel
@@ -468,22 +548,17 @@ const saveIdea = (status) => {
           <button
             type="button"
             className="secondary-button"
-            onClick={() => saveIdea("Draft")}
+            disabled={submitting}
+            onClick={handleSaveDraft}
           >
             Save Draft
           </button>
 
-          <button
-            type="submit"
-            className="primary-button"
-          >
-            Submit Idea
+          <button type="submit" className="primary-button" disabled={submitting}>
+            {submitting ? "Submitting & Analysing..." : "Submit Idea"}
           </button>
-
         </div>
-
       </form>
-
     </div>
   );
 }

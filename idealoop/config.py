@@ -2,6 +2,12 @@ import json
 import os
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 HERE = Path(__file__).resolve().parent
 PLAYBOOK_DIR = HERE / "playbooks"
 
@@ -14,10 +20,22 @@ _DEFAULT_MODELS = {
     "groq": "llama-3.3-70b-versatile",
     "ollama": "llama3.1:8b",
 }
+_DEFAULT_FALLBACK_MODELS = {
+    "gemini": ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
+    "groq": [],
+    "ollama": [],
+}
 if PROVIDER not in _DEFAULT_MODELS:
     raise ValueError(f"Unknown IDEALOOP_PROVIDER={PROVIDER!r}; use one of {list(_DEFAULT_MODELS)}")
 
 MODEL_ID = os.getenv("IDEALOOP_MODEL", _DEFAULT_MODELS[PROVIDER])
+_raw_fallbacks = os.getenv("IDEALOOP_FALLBACK_MODELS")
+_fallback_candidates = (
+    [m.strip() for m in _raw_fallbacks.split(",") if m.strip()]
+    if _raw_fallbacks is not None
+    else _DEFAULT_FALLBACK_MODELS[PROVIDER]
+)
+FALLBACK_MODELS = [m for m in dict.fromkeys(_fallback_candidates) if m != MODEL_ID]
 EFFORT = os.getenv("IDEALOOP_EFFORT", "medium")
 
 # API keys (only the active provider's key is required)

@@ -1,247 +1,152 @@
-
 import { useState } from "react";
-
-import {
-  Eye,
-  Trash2
-} from "lucide-react";
-
+import { Eye, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import toast from "./toast";
-
 import { useIdeas } from "../context/IdeaContext";
-
+import { formatApiError } from "../api/idealoopApi";
 import DeleteConfirmation from "./DeleteConfirmation";
 
-function IdeaTable({
-  ideas,
-  showUser = false,
-  onView
-}) {
-
+function IdeaTable({ ideas, showUser = false, onView }) {
   const navigate = useNavigate();
+  const { deleteIdea, canDeleteIdea } = useIdeas();
+  const [selectedIdea, setSelectedIdea] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const {
-    deleteIdea,
-    canDeleteIdea
-  } = useIdeas();
-
-  const [selectedIdea, setSelectedIdea] =
-    useState(null);
-
-  const role = sessionStorage
-    .getItem("role")
-    ?.toLowerCase();
+  const role = sessionStorage.getItem("role")?.toLowerCase() || "user";
 
   const handleView = (idea) => {
-
     if (onView) {
       onView(idea);
       return;
     }
-
-    navigate(`/${role}/ideas/${idea.id}`);
-
-  };
-
-  const handleDelete = (idea) => {
-
-    setSelectedIdea(idea);
-
-  };
-
-  const confirmDelete = () => {
-
-    if (!selectedIdea) {
+    if (idea.isDraft || idea.status === "Draft") {
+      navigate(`/user/new-idea?draftId=${encodeURIComponent(idea.id)}`);
       return;
     }
+    navigate(`/${role}/ideas/${encodeURIComponent(idea.id)}`);
+  };
 
-    const deleted = deleteIdea(selectedIdea.id);
-
-    if (deleted) {
-
-      toast.success("Idea deleted successfully!");
-
-    } else {
-
-      toast.error("Unable to delete this idea.");
-
+  const confirmDelete = async () => {
+    if (!selectedIdea || deleting) {
+      return;
     }
-
-    setSelectedIdea(null);
-
+    setDeleting(true);
+    try {
+      const deleted = await deleteIdea(selectedIdea.id);
+      if (deleted) {
+        toast.success("Idea deleted successfully!");
+      } else {
+        toast.error("Unable to delete this idea.");
+      }
+    } catch (err) {
+      toast.error(formatApiError(err, "Unable to delete this idea."));
+    } finally {
+      setDeleting(false);
+      setSelectedIdea(null);
+    }
   };
 
   return (
     <>
-
       <div className="table-wrapper">
-
         <table className="idea-table">
-
           <thead>
-
             <tr>
-
               <th>Idea ID</th>
-
               <th>Idea Title</th>
-
-              {showUser && (
-                <th>Submitted By</th>
-              )}
-
+              {showUser && <th>Submitted By</th>}
               <th>Version</th>
-
               <th>AI Score</th>
-
-              <th>Admin Score</th>
-
+              <th>Effective Score</th>
               <th>Status</th>
-
               <th>Progress</th>
-
               <th>Actions</th>
-
             </tr>
-
           </thead>
 
           <tbody>
-
             {ideas.length === 0 && (
-
               <tr>
-
-                <td
-                  colSpan={showUser ? 9 : 8}
-                  className="empty-state"
-                >
+                <td colSpan={showUser ? 9 : 8} className="empty-state">
                   No ideas found.
                 </td>
-
               </tr>
-
             )}
 
-            {ideas.map((idea) => (
+            {ideas.map((idea) => {
+              const effective = idea.effectiveScore ?? idea.overall ?? null;
+              const aiScore = idea.score ?? idea.ai_overall ?? null;
 
-              <tr key={idea.id}>
-
-                <td>{idea.id}</td>
-
-                <td className="idea-title">
-                  {idea.title}
-                </td>
-
-                {showUser && (
-                  <td>{idea.submittedBy}</td>
-                )}
-
-                <td>V{idea.version}</td>
-
-                <td>
-                  {idea.score ?? "Pending"}
-                </td>
-
-                <td>
-                  {idea.adminScore ?? "Pending"}
-                </td>
-
-                <td>
-
-                  <span
-                    className={`status-badge ${
-                      idea.status
+              return (
+                <tr key={idea.id}>
+                  <td>{idea.id}</td>
+                  <td className="idea-title">{idea.title}</td>
+                  {showUser && <td>{idea.submittedBy || idea.submitter || "—"}</td>}
+                  <td>V{idea.current_version ?? idea.version ?? 1}</td>
+                  <td>{aiScore !== null ? `${aiScore} / 5` : "Pending"}</td>
+                  <td>
+                    {effective !== null
+                      ? `${effective} / 5${idea.has_override ? " *" : ""}`
+                      : "Pending"}
+                  </td>
+                  <td>
+                    <span
+                      className={`status-badge ${(idea.status || "submitted")
                         .toLowerCase()
-                        .replaceAll(" ", "-")
-                    }`}
-                  >
-                    {idea.status}
-                  </span>
-
-                </td>
-
-                <td>
-
-                  <div className="table-progress">
-
-                    <div
-                      className="progress-fill"
-                      style={{
-                        width: `${idea.progress ?? 0}%`
-                      }}
-                    />
-
-                  </div>
-
-                  <small>
-                    {idea.progress ?? 0}%
-                  </small>
-
-                </td>
-
-                <td>
-
-                  <div className="table-actions">
-
-                    {/* View Idea */}
-
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => handleView(idea)}
-                      title="View Idea"
+                        .replaceAll(" ", "-")}`}
                     >
-                      <Eye size={16} />
-                      View
-                    </button>
-
-                    {/* Delete Idea */}
-
-                    {canDeleteIdea(idea) && (
-
+                      {idea.status}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="table-progress">
+                      <div
+                        className="progress-fill"
+                        style={{ width: `${idea.progress ?? 0}%` }}
+                      />
+                    </div>
+                    <small>{idea.progress ?? 0}%</small>
+                  </td>
+                  <td>
+                    <div className="table-actions">
                       <button
                         type="button"
-                        className="delete-icon-button"
-                        title="Delete Idea"
-                        aria-label={`Delete ${idea.title}`}
-                        onClick={() =>
-                          handleDelete(idea)
-                        }
+                        className="secondary-button"
+                        onClick={() => handleView(idea)}
+                        title="View Idea"
                       >
-                        <Trash2 size={17} />
+                        <Eye size={16} />
+                        {idea.isDraft ? "Edit Draft" : "View"}
                       </button>
 
-                    )}
-
-                  </div>
-
-                </td>
-
-              </tr>
-
-            ))}
-
+                      {canDeleteIdea(idea) && (
+                        <button
+                          type="button"
+                          className="delete-icon-button"
+                          title="Delete Idea"
+                          aria-label={`Delete ${idea.title}`}
+                          onClick={() => setSelectedIdea(idea)}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
-
         </table>
-
       </div>
 
-      {/* Delete Confirmation Modal */}
-
       {selectedIdea && (
-
         <DeleteConfirmation
           idea={selectedIdea}
           onConfirm={confirmDelete}
-          onCancel={() => setSelectedIdea(null)}
+          onCancel={() => !deleting && setSelectedIdea(null)}
         />
-
       )}
-
     </>
   );
 }

@@ -1,16 +1,18 @@
-
-import {
-  Routes,
-  Route,
-  Navigate
-} from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 // Common Pages
 import Login from "./pages/common/Login";
 import IdeaDetails from "./pages/common/IdeaDetails";
+import CollaborationsPage from "./pages/common/CollaborationsPage";
+import ProgressPage from "./pages/common/ProgressPage";
+import BusinessImpactPage from "./pages/common/BusinessImpactPage";
+import NotificationsPage from "./pages/common/NotificationsPage";
+import AuditTrailPage from "./pages/common/AuditTrailPage";
+import ChatbotPage from "./pages/common/ChatbotPage";
+import LeaderboardPage from "./pages/common/LeaderboardPage";
 
 // Custom Toast
-import { Toaster } from "./components/Toast";
+import { Toaster } from "./components/toast";
 
 // Layout
 import MainLayout from "./layouts/MainLayout";
@@ -23,356 +25,170 @@ import MyIdeas from "./pages/user/MyIdeas";
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AllIdeas from "./pages/admin/AllIdeas";
+import sampleUsers from "./data/sampleUsers";
 
 // Context
-import { IdeaProvider } from "./context/IdeaContext";
+import { IdeaProvider, useIdeas } from "./context/IdeaContext";
 
 // Styles
 import "./App.css";
 
-
-function UpcomingPage({ title }) {
+function UserManagementPage() {
+  const { backendIdeas } = useIdeas();
+  const seenEmails = new Set(sampleUsers.map((u) => u.email.toLowerCase()));
+  const extraContributors = [...new Set(
+    backendIdeas.flatMap((i) =>
+      i.contributors?.length ? i.contributors : [i.submitter].filter(Boolean)
+    )
+  )].filter((actor) => !seenEmails.has(actor.toLowerCase()));
 
   return (
     <div>
-
       <div className="page-header">
-        <h1>{title}</h1>
+        <div>
+          <h1>User Management</h1>
+          <p>Demo accounts and active IdeaLoop contributors.</p>
+        </div>
       </div>
 
-      <div className="content-card">
-        <p>
-          This module will be implemented in the next phase.
-        </p>
-      </div>
-
+      <section className="content-card">
+        <div className="table-wrapper">
+          <table className="idea-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email / Handle</th>
+                <th>Role</th>
+                <th>Department</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sampleUsers.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.id}</td>
+                  <td>{u.name}</td>
+                  <td>{u.email}</td>
+                  <td>{u.role}</td>
+                  <td>{u.department}</td>
+                </tr>
+              ))}
+              {extraContributors.map((actor) => (
+                <tr key={actor}>
+                  <td>EXT</td>
+                  <td>{actor}</td>
+                  <td>{actor}</td>
+                  <td>Contributor</td>
+                  <td>Organization</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
 
-
 function App() {
-
   return (
     <IdeaProvider>
-
-      {/* Global Custom Toast Notifications */}
-
       <Toaster />
 
       <Routes>
-
-        {/* ============================= */}
         {/* Login */}
-        {/* ============================= */}
+        <Route path="/" element={<Login />} />
 
-        <Route
-          path="/"
-          element={<Login />}
-        />
-
-        {/* ============================= */}
         {/* User Panel */}
-        {/* ============================= */}
-
-        <Route
-          path="/user"
-          element={<MainLayout role="User" />}
-        >
-
-          <Route
-            index
-            element={<Navigate to="dashboard" replace />}
-          />
-
-          {/* User Dashboard */}
-
-          <Route
-            path="dashboard"
-            element={<UserDashboard />}
-          />
-
-          {/* Submit New Idea */}
-
-          <Route
-            path="new-idea"
-            element={<NewIdea />}
-          />
-
-          {/* My Ideas */}
-
-          <Route
-            path="my-ideas"
-            element={<MyIdeas />}
-          />
-
-          {/* View Idea Details */}
-
-          <Route
-            path="ideas/:id"
-            element={<IdeaDetails />}
-          />
-
-          {/* Accepted Ideas */}
-
+        <Route path="/user" element={<MainLayout role="User" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<UserDashboard />} />
+          <Route path="new-idea" element={<NewIdea />} />
+          <Route path="my-ideas" element={<MyIdeas />} />
+          <Route path="ideas/:id" element={<IdeaDetails />} />
           <Route
             path="accepted"
             element={
               <MyIdeas
-                title="Accepted Ideas"
-                fixedStatus="Approved"
+                title="Accepted & Active Ideas"
+                fixedStatus={["Approved", "In Progress", "Delivered"]}
               />
             }
           />
-
-          {/* Rejected Ideas */}
-
+          <Route
+            path="needs-revision"
+            element={<MyIdeas title="Needs Revision" fixedStatus="Needs Revision" />}
+          />
           <Route
             path="rejected"
-            element={
-              <MyIdeas
-                title="Rejected Ideas"
-                fixedStatus="Rejected"
-              />
-            }
+            element={<Navigate to="/user/needs-revision" replace />}
           />
-
-          {/* On Hold Ideas */}
-
           <Route
             path="on-hold"
-            element={
-              <MyIdeas
-                title="On Hold Ideas"
-                fixedStatus="On Hold"
-              />
-            }
+            element={<MyIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
           />
-
-          {/* Redirect Old Future Scope URL */}
-
           <Route
             path="future-scope"
-            element={
-              <Navigate to="/user/on-hold" replace />
-            }
+            element={<Navigate to="/user/on-hold" replace />}
           />
-
-          {/* Collaborations */}
-
-          <Route
-            path="collaborations"
-            element={
-              <UpcomingPage title="Collaborations" />
-            }
-          />
-
-          {/* Progress Tracking */}
-
-          <Route
-            path="progress"
-            element={
-              <UpcomingPage title="Progress Tracking" />
-            }
-          />
-
-          {/* AI Chatbot */}
-
-          <Route
-            path="chatbot"
-            element={
-              <UpcomingPage title="AI Chatbot" />
-            }
-          />
-
-          {/* Leaderboard */}
-
-          <Route
-            path="leaderboard"
-            element={
-              <UpcomingPage title="Innovation Leaderboard" />
-            }
-          />
-
-          {/* Notifications */}
-
-          <Route
-            path="notifications"
-            element={
-              <UpcomingPage title="Notifications" />
-            }
-          />
-
+          <Route path="collaborations" element={<CollaborationsPage />} />
+          <Route path="progress" element={<ProgressPage />} />
+          <Route path="chatbot" element={<ChatbotPage />} />
+          <Route path="leaderboard" element={<LeaderboardPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
         </Route>
 
-        {/* ============================= */}
         {/* Admin Panel */}
-        {/* ============================= */}
-
-        <Route
-          path="/admin"
-          element={<MainLayout role="Admin" />}
-        >
-
-          <Route
-            index
-            element={<Navigate to="dashboard" replace />}
-          />
-
-          {/* Admin Dashboard */}
-
-          <Route
-            path="dashboard"
-            element={<AdminDashboard />}
-          />
-
-          {/* All Ideas */}
-
-          <Route
-            path="all-ideas"
-            element={<AllIdeas />}
-          />
-
-          {/* View and Edit Idea Details */}
-
-          <Route
-            path="ideas/:id"
-            element={<IdeaDetails />}
-          />
-
-          {/* Pending Reviews */}
-
+        <Route path="/admin" element={<MainLayout role="Admin" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="all-ideas" element={<AllIdeas />} />
+          <Route path="ideas/:id" element={<IdeaDetails />} />
           <Route
             path="pending-reviews"
             element={
               <AllIdeas
                 title="Pending Reviews"
-                fixedStatus="Under Review"
+                fixedStatus={["Submitted", "Under Review"]}
               />
             }
           />
-
-          {/* Approved Ideas */}
-
           <Route
             path="approved"
             element={
               <AllIdeas
-                title="Approved Ideas"
-                fixedStatus="Approved"
+                title="Approved & Active Ideas"
+                fixedStatus={["Approved", "In Progress", "Delivered"]}
               />
             }
           />
-
-          {/* Rejected Ideas */}
-
+          <Route
+            path="needs-revision"
+            element={<AllIdeas title="Needs Revision" fixedStatus="Needs Revision" />}
+          />
           <Route
             path="rejected"
-            element={
-              <AllIdeas
-                title="Rejected Ideas"
-                fixedStatus="Rejected"
-              />
-            }
+            element={<Navigate to="/admin/needs-revision" replace />}
           />
-
-          {/* On Hold Ideas */}
-
           <Route
             path="on-hold"
-            element={
-              <AllIdeas
-                title="On Hold Ideas"
-                fixedStatus="On Hold"
-              />
-            }
+            element={<AllIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
           />
-
-          {/* Redirect Old Future Scope URL */}
-
           <Route
             path="future-scope"
-            element={
-              <Navigate to="/admin/on-hold" replace />
-            }
+            element={<Navigate to="/admin/on-hold" replace />}
           />
-
-          {/* Idea Collaboration */}
-
-          <Route
-            path="collaborations"
-            element={
-              <UpcomingPage title="Idea Collaboration" />
-            }
-          />
-
-          {/* Implementation Tracking */}
-
-          <Route
-            path="progress"
-            element={
-              <UpcomingPage title="Implementation Tracking" />
-            }
-          />
-
-          {/* Business Impact */}
-
-          <Route
-            path="business-impact"
-            element={
-              <UpcomingPage title="Business Impact" />
-            }
-          />
-
-          {/* User Management */}
-
-          <Route
-            path="users"
-            element={
-              <UpcomingPage title="User Management" />
-            }
-          />
-
-          {/* Innovation Leaderboard */}
-
-          <Route
-            path="leaderboard"
-            element={
-              <UpcomingPage title="Innovation Leaderboard" />
-            }
-          />
-
-          {/* Notifications */}
-
-          <Route
-            path="notifications"
-            element={
-              <UpcomingPage title="Notifications" />
-            }
-          />
-
-          {/* Audit Trail */}
-
-          <Route
-            path="audit"
-            element={
-              <UpcomingPage title="Audit Trail" />
-            }
-          />
-
+          <Route path="collaborations" element={<CollaborationsPage />} />
+          <Route path="progress" element={<ProgressPage />} />
+          <Route path="business-impact" element={<BusinessImpactPage />} />
+          <Route path="users" element={<UserManagementPage />} />
+          <Route path="leaderboard" element={<LeaderboardPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="audit" element={<AuditTrailPage />} />
         </Route>
 
-        {/* ============================= */}
-        {/* Invalid URL */}
-        {/* ============================= */}
-
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
-
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-
     </IdeaProvider>
   );
 }

@@ -1,0 +1,245 @@
+import axios from "axios";
+
+const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
+export const api = axios.create({
+  baseURL: `${BASE_URL}/api/idealoop`,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+export function getSessionActor() {
+  const email = sessionStorage.getItem("email") || "";
+  const name = sessionStorage.getItem("name") || "";
+  const uiRole = sessionStorage.getItem("role") || "User";
+  const backendRole = uiRole === "Admin" ? "committee" : "employee";
+  return {
+    actor: email || name || "anonymous",
+    email,
+    name,
+    uiRole,
+    backendRole,
+  };
+}
+
+export function formatApiError(err, fallback = "Request failed.") {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail.map((item) => item?.msg || JSON.stringify(item)).join("; ");
+  }
+  return err?.message || fallback;
+}
+
+export function isUserIdea(idea, email) {
+  if (!idea || !email) {
+    return false;
+  }
+  const normalizedEmail = email.toLowerCase();
+  if ((idea.submitter || "").toLowerCase() === normalizedEmail) {
+    return true;
+  }
+  if ((idea.email || "").toLowerCase() === normalizedEmail) {
+    return true;
+  }
+  return (idea.contributors || []).some(
+    (c) => String(c).toLowerCase() === normalizedEmail
+  );
+}
+
+export async function fetchIdeas(status = "") {
+  const { data } = await api.get("/ideas", {
+    params: status ? { status } : {},
+  });
+  return data;
+}
+
+export async function fetchIdeaDetail(ideaId) {
+  const { data } = await api.get(`/ideas/${encodeURIComponent(ideaId)}`);
+  return data;
+}
+
+export async function checkSimilarWhileTyping(text) {
+  const { data } = await api.get("/similar", { params: { text } });
+  return data;
+}
+
+export async function submitIdea(payload) {
+  const { data } = await api.post("/ideas", payload);
+  return data;
+}
+
+export async function joinIdea(ideaId, actor, note = "") {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/join`, {
+    actor,
+    note,
+  });
+  return data;
+}
+
+export async function analyseIdea(ideaId) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/analyse`);
+  return data;
+}
+
+export async function evaluateIdea(ideaId) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/evaluate`);
+  return data;
+}
+
+export async function checkOverlaps(ideaId) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/overlaps`);
+  return data;
+}
+
+export async function refineIdea(ideaId, payload) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/refine`, payload);
+  return data;
+}
+
+export async function improveIdea(ideaId) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/improve`);
+  return data;
+}
+
+export async function acceptVersion(ideaId, version, actor, role) {
+  const { data } = await api.post(
+    `/ideas/${encodeURIComponent(ideaId)}/versions/${version}/accept`,
+    { actor, role }
+  );
+  return data;
+}
+
+export async function rejectVersion(ideaId, version, actor, role, reason = "") {
+  const { data } = await api.post(
+    `/ideas/${encodeURIComponent(ideaId)}/versions/${version}/reject`,
+    { actor, role, reason }
+  );
+  return data;
+}
+
+export async function getDiscussionSummary(ideaId) {
+  const { data } = await api.get(
+    `/ideas/${encodeURIComponent(ideaId)}/discussion-summary`
+  );
+  return data;
+}
+
+export async function overrideScore(ideaId, { criterion, score, reason, actor, role }) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/override`, {
+    criterion,
+    score,
+    reason,
+    actor,
+    role,
+  });
+  return data;
+}
+
+export async function transitionIdea(ideaId, { to, actor, role, reason = "" }) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/transition`, {
+    to,
+    actor,
+    role,
+    reason,
+  });
+  return data;
+}
+
+export async function assignReviewer(ideaId, { reviewer, actor, role }) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/assign-reviewer`, {
+    reviewer,
+    actor,
+    role,
+  });
+  return data;
+}
+
+export async function addComment(ideaId, { actor, role, body, reply_to = null }) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/comments`, {
+    actor,
+    role,
+    body,
+    reply_to,
+  });
+  return data;
+}
+
+export async function acceptMerge(proposalId, actor, role) {
+  const { data } = await api.post(`/merges/${proposalId}/accept`, { actor, role });
+  return data;
+}
+
+export async function rejectMerge(proposalId, actor, role) {
+  const { data } = await api.post(`/merges/${proposalId}/reject`, { actor, role });
+  return data;
+}
+
+export async function startExecution(ideaId, { owner, actor, role }) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/start`, {
+    owner,
+    actor,
+    role,
+  });
+  return data;
+}
+
+export async function completeMilestone(milestoneId, actor) {
+  const { data } = await api.post(`/milestones/${milestoneId}/complete`, {
+    actor,
+    role: "owner",
+  });
+  return data;
+}
+
+export async function postStatusUpdate(ideaId, author, body) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/updates`, {
+    author,
+    body,
+  });
+  return data;
+}
+
+export async function recordImpact(impactId, { realised, basis, actor }) {
+  const { data } = await api.post(`/impact/${impactId}`, {
+    realised,
+    basis,
+    actor,
+  });
+  return data;
+}
+
+export async function deleteIdeaApi(ideaId, actor, role) {
+  const { data } = await api.delete(`/ideas/${encodeURIComponent(ideaId)}`, {
+    params: { actor, role },
+  });
+  return data;
+}
+
+export async function fetchDashboard() {
+  const { data } = await api.get("/dashboard");
+  return data;
+}
+
+export async function fetchNotifications(limit = 50) {
+  const { data } = await api.get("/notifications", { params: { limit } });
+  return data;
+}
+
+export async function fetchPlaybooks() {
+  const { data } = await api.get("/playbooks");
+  return data;
+}
+
+export async function fetchAuditTrail(limit = 100) {
+  const { data } = await api.get("/audit", { params: { limit } });
+  return data;
+}
+
+export async function sendChatMessage(message) {
+  const { data } = await api.post("/chat", { message });
+  return data;
+}

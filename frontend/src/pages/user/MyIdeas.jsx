@@ -4,85 +4,78 @@ import { Plus, Search } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
+import { isUserIdea } from "../../api/idealoopApi";
 
-function MyIdeas({
-  title = "My Ideas",
-  fixedStatus = "All"
-}) {
-
-  const { ideas } = useIdeas();
+function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
+  const { ideas, error } = useIdeas();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All");
   const [sort, setSort] = useState("default");
+  const [scope, setScope] = useState("mine");
 
-  const email = sessionStorage.getItem("email");
+  const email = sessionStorage.getItem("email") || "";
+  const fixedStatuses = Array.isArray(fixedStatus)
+    ? fixedStatus
+    : fixedStatus === "All"
+    ? null
+    : [fixedStatus];
 
   const filteredIdeas = ideas
     .filter((idea) => {
+      if (scope === "mine" && !isUserIdea(idea, email)) {
+        return false;
+      }
+      if (scope === "all" && idea.isDraft) {
+        return false;
+      }
 
-      const matchesUser = idea.email === email;
+      const matchesSearch = `${idea.id} ${idea.title} ${idea.department || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
 
-      const matchesSearch =
-        `${idea.id} ${idea.title}`
-          .toLowerCase()
-          .includes(search.toLowerCase());
+      const matchesStatus = fixedStatuses
+        ? fixedStatuses.includes(idea.status)
+        : status === "All" || idea.status === status;
 
-      const selectedStatus =
-        fixedStatus === "All" ? status : fixedStatus;
-
-      const matchesStatus =
-        selectedStatus === "All" ||
-        idea.status === selectedStatus;
-
-      return (
-        matchesUser &&
-        matchesSearch &&
-        matchesStatus
-      );
+      return matchesSearch && matchesStatus;
     })
     .sort((a, b) => {
-
       if (sort === "highest") {
-        return (b.score ?? -1) - (a.score ?? -1);
+        return (b.effectiveScore ?? b.score ?? -1) - (a.effectiveScore ?? a.score ?? -1);
       }
-
       if (sort === "lowest") {
-        return (a.score ?? 101) - (b.score ?? 101);
+        return (a.effectiveScore ?? a.score ?? 99) - (b.effectiveScore ?? b.score ?? 99);
       }
-
       if (sort === "title") {
         return a.title.localeCompare(b.title);
       }
-
       return 0;
     });
 
   return (
     <div>
-
       <div className="page-header">
-
         <div>
           <h1>{title}</h1>
-          <p>View and manage your submitted ideas.</p>
+          <p>View, track, and revise submitted ideas or explore organization proposals.</p>
         </div>
 
-        <button
-          className="primary-button"
-          onClick={() => navigate("/user/new-idea")}
-        >
+        <button className="primary-button" onClick={() => navigate("/user/new-idea")}>
           <Plus size={18} />
           New Idea
         </button>
-
       </div>
 
+      {error && (
+        <div className="error-message" role="alert">
+          {error}
+        </div>
+      )}
+
       <section className="content-card">
-
         <div className="table-toolbar">
-
           <div className="search-field">
             <Search size={18} />
             <input
@@ -93,20 +86,31 @@ function MyIdeas({
             />
           </div>
 
-          {fixedStatus === "All" && (
+          <select
+            aria-label="Scope"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+          >
+            <option value="mine">My Ideas</option>
+            <option value="all">All Org Ideas</option>
+          </select>
+
+          {!fixedStatuses && (
             <select
               aria-label="Filter by status"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="All">All Status</option>
-              <option>Draft</option>
-              <option>Under Review</option>
-              <option>Approved</option>
-              <option>Rejected</option>
-              <option>Collaboration</option>
-              <option>On Hold</option>
-              <option>Needs Revision</option>
+              <option value="Submitted">Submitted</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Needs Revision">Needs Revision</option>
+              <option value="Approved">Approved</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Delivered">Delivered</option>
+              <option value="Parked">Parked (On Hold)</option>
+              <option value="Merged">Merged</option>
+              <option value="Draft">Draft</option>
             </select>
           )}
 
@@ -120,17 +124,12 @@ function MyIdeas({
             <option value="lowest">Lowest Score</option>
             <option value="title">Title A-Z</option>
           </select>
-
         </div>
 
-        <IdeaTable ideas={filteredIdeas} />
+        <IdeaTable ideas={filteredIdeas} showUser={scope === "all"} />
 
-        <p className="table-count">
-          Showing {filteredIdeas.length} ideas
-        </p>
-
+        <p className="table-count">Showing {filteredIdeas.length} ideas</p>
       </section>
-
     </div>
   );
 }

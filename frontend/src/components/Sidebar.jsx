@@ -40,8 +40,8 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: CheckCircle
     },
     {
-      name: "Rejected Ideas",
-      path: "/user/rejected",
+      name: "Needs Revision",
+      path: "/user/needs-revision",
       icon: XCircle
     },
     {
@@ -99,8 +99,8 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: CheckCircle
     },
     {
-      name: "Rejected Ideas",
-      path: "/admin/rejected",
+      name: "Needs Revision",
+      path: "/admin/needs-revision",
       icon: XCircle
     },
     {

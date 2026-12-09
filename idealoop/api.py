@@ -9,8 +9,7 @@ from pydantic import BaseModel
 
 from . import services as s
 from .agent import PLAYBOOKS
-from .db import Idea, Notification, init_db
-from .tools import idea_dict
+from .db import Notification, init_db
 
 Role = Literal["employee", "reviewer", "committee", "owner"]
 router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
@@ -123,8 +122,12 @@ def join(idea_id: str, body: JoinIn):
 
 @router.get("/ideas")
 def list_ideas(status: str = ""):
-    return call(lambda db: [idea_dict(i) for i in db.query(Idea).order_by(Idea.id)
-                            if not status or i.status == status])
+    return call(s.list_ideas_summary, status)
+
+
+@router.delete("/ideas/{idea_id}", summary="Delete an idea and its related records")
+def delete_idea(idea_id: str, actor: str, role: Role = "employee"):
+    return call(s.delete_idea, idea_id, actor, role)
 
 
 @router.get("/ideas/{idea_id}", summary="Everything about one idea, including the audit trail")
@@ -254,3 +257,22 @@ def playbook(name: str):
     if not p:
         raise HTTPException(404, f"no playbook {name}")
     return {"name": p.name, "metadata": p.metadata, "allowed_tools": p.allowed_tools, "instructions": p.instructions}
+
+
+class ChatIn(BaseModel):
+    message: str
+
+
+@router.get("/audit", summary="Recent audit trail across all ideas")
+def audit_trail(limit: int = 100):
+    return call(s.list_audit_events, limit)
+
+
+@router.post("/chat", summary="Chat with the IdeaLoop AI copilot")
+def chat(body: ChatIn):
+    try:
+        return s.chat_with_copilot(body.message)
+    except s.WorkflowError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"AI service error: {e}")
