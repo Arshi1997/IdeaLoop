@@ -6,12 +6,10 @@ import { useIdeas } from "../../context/IdeaContext";
 
 function AdminDashboard() {
 
-  const { ideas } = useIdeas();
+  const { ideas, loading, error, refreshIdeas } = useIdeas();
   const navigate = useNavigate();
 
-  const pendingIdeas = ideas.filter(
-    (idea) => idea.status === "Under Review"
-  );
+  const pendingIdeas = ideas.filter((idea) => ["Submitted", "Under Review"].includes(idea.status));
 
   return (
     <div>
@@ -23,17 +21,14 @@ function AdminDashboard() {
           <p>Monitor organizational innovation.</p>
         </div>
 
-        <button
-          className="primary-button"
-          onClick={() =>
-            navigate("/admin/pending-reviews")
-          }
-        >
-          Review Ideas
-        </button>
+        <div className="table-actions">
+          <button className="secondary-button" onClick={refreshIdeas} disabled={loading}>Refresh</button>
+          <button className="primary-button" onClick={() => navigate("/admin/pending-reviews")}>Review Ideas</button>
+        </div>
 
       </div>
 
+      {error && <div className="error-message" role="alert">{error}</div>}
       <StatusOverview ideas={ideas} role="Admin" />
 
       <section className="content-card">

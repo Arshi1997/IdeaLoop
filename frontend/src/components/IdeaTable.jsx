@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, Trash2 } from "lucide-react";
+import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import toast from "./toast";
@@ -9,7 +9,7 @@ import DeleteConfirmation from "./DeleteConfirmation";
 
 function IdeaTable({ ideas, showUser = false, onView }) {
   const navigate = useNavigate();
-  const { deleteIdea, canDeleteIdea } = useIdeas();
+  const { deleteIdea, canDeleteIdea, canEditIdea } = useIdeas();
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -110,6 +110,11 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                   </td>
                   <td>
                     <div className="table-actions">
+                      {canEditIdea(idea) && (
+                        <button type="button" className="secondary-button" onClick={() => navigate(`/user/new-idea?draftId=${encodeURIComponent(idea.id)}`)} title="Edit Draft" aria-label={`Edit ${idea.title}`}>
+                          <Pencil size={16} /> Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="secondary-button"
@@ -117,7 +122,7 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                         title="View Idea"
                       >
                         <Eye size={16} />
-                        {idea.isDraft ? "Edit Draft" : "View"}
+                        {idea.isDraft ? "View Draft" : "View"}
                       </button>
 
                       {canDeleteIdea(idea) && (

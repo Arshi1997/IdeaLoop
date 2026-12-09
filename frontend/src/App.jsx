@@ -9,7 +9,8 @@ import BusinessImpactPage from "./pages/common/BusinessImpactPage";
 import NotificationsPage from "./pages/common/NotificationsPage";
 import AuditTrailPage from "./pages/common/AuditTrailPage";
 import ChatbotPage from "./pages/common/ChatbotPage";
-import LeaderboardPage from "./pages/common/LeaderboardPage";
+import Leaderboard from "./pages/common/Leaderboard";
+import OrganizationSettings from "./pages/admin/OrganizationSettings";
 
 // Custom Toast
 import { Toaster } from "./components/toast";
@@ -25,70 +26,12 @@ import MyIdeas from "./pages/user/MyIdeas";
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AllIdeas from "./pages/admin/AllIdeas";
-import sampleUsers from "./data/sampleUsers";
 
 // Context
-import { IdeaProvider, useIdeas } from "./context/IdeaContext";
+import { IdeaProvider } from "./context/IdeaContext";
 
 // Styles
 import "./App.css";
-
-function UserManagementPage() {
-  const { backendIdeas } = useIdeas();
-  const seenEmails = new Set(sampleUsers.map((u) => u.email.toLowerCase()));
-  const extraContributors = [...new Set(
-    backendIdeas.flatMap((i) =>
-      i.contributors?.length ? i.contributors : [i.submitter].filter(Boolean)
-    )
-  )].filter((actor) => !seenEmails.has(actor.toLowerCase()));
-
-  return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1>User Management</h1>
-          <p>Demo accounts and active IdeaLoop contributors.</p>
-        </div>
-      </div>
-
-      <section className="content-card">
-        <div className="table-wrapper">
-          <table className="idea-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Email / Handle</th>
-                <th>Role</th>
-                <th>Department</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sampleUsers.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.id}</td>
-                  <td>{u.name}</td>
-                  <td>{u.email}</td>
-                  <td>{u.role}</td>
-                  <td>{u.department}</td>
-                </tr>
-              ))}
-              {extraContributors.map((actor) => (
-                <tr key={actor}>
-                  <td>EXT</td>
-                  <td>{actor}</td>
-                  <td>{actor}</td>
-                  <td>Contributor</td>
-                  <td>Organization</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  );
-}
 
 function App() {
   return (
@@ -134,7 +77,7 @@ function App() {
           <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="chatbot" element={<ChatbotPage />} />
-          <Route path="leaderboard" element={<LeaderboardPage />} />
+          <Route path="leaderboard" element={<Leaderboard role="User" />} />
           <Route path="notifications" element={<NotificationsPage />} />
         </Route>
 
@@ -181,8 +124,8 @@ function App() {
           <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="business-impact" element={<BusinessImpactPage />} />
-          <Route path="users" element={<UserManagementPage />} />
-          <Route path="leaderboard" element={<LeaderboardPage />} />
+          <Route path="users" element={<OrganizationSettings />} />
+          <Route path="leaderboard" element={<Leaderboard role="Admin" />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="audit" element={<AuditTrailPage />} />
         </Route>

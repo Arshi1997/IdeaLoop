@@ -10,6 +10,9 @@ import {
 
 import "./toast.css";
 
+// Keep the API-driven pages' toast calls working alongside the main UI's Toaster.
+export { default } from "./toastService";
+
 export function Toaster() {
 
   const [notifications, setNotifications] =

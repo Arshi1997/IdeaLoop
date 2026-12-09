@@ -53,7 +53,7 @@ export default function Leaderboard({ role }) {
             {item === "Overall" ? <Trophy size={16} /> : item === "Department" ? <Medal size={16} /> : <Award size={16} />}{item}
           </button>
         ))}
-        <span className="leaderboard-score-note">Ranked by {ranked.some((idea) => idea.adminScore != null) ? "admin-adjusted" : "AI mock"} score · out of 100</span>
+        <span className="leaderboard-score-note">{showingSamples ? "Sample AI scores" : ranked.some((idea) => idea.adminScore != null) ? "Admin-adjusted scores first" : "AI evaluation scores"} · out of {ranked[0]?.scoreScale ?? 100}</span>
       </div>
 
       {ranked.length === 0 ? <section className="leaderboard-empty">Ideas will appear here after they are submitted for review.</section> : (
@@ -66,7 +66,7 @@ export default function Leaderboard({ role }) {
                   const Icon = medalIcons[index] ?? Trophy;
                   const score = Number.isFinite(idea.rankingScore) ? idea.rankingScore : null;
                   const className = `leaderboard-row ${index < 3 ? `rank-${index + 1}` : ""}`;
-                  const details = <><span className="leaderboard-rank"><Icon size={index < 3 ? 19 : 15} /><b>#{index + 1}</b></span><span className="leaderboard-idea"><strong>{idea.title}</strong><small>{idea.department || "Team not set"} · {idea.category || "Category not set"} · {(idea.projects ?? []).join(", ") || "No linked project"} · {idea.submittedBy || idea.email}</small></span><span className="leaderboard-status">{idea.status}</span><span className="leaderboard-score"><b>{score == null ? "—" : score.toFixed(score % 1 ? 1 : 0)}</b><small>/ 100</small></span></>;
+                  const details = <><span className="leaderboard-rank"><Icon size={index < 3 ? 19 : 15} /><b>#{index + 1}</b></span><span className="leaderboard-idea"><strong>{idea.title}</strong><small>{idea.department || "Team not set"} · {idea.category || "Category not set"} · {(idea.projects ?? []).join(", ") || "No linked project"} · {idea.submittedBy || idea.email}</small></span><span className="leaderboard-status">{idea.status}</span><span className="leaderboard-score"><b>{score == null ? "—" : score.toFixed(score % 1 ? 1 : 0)}</b><small>/ {idea.scoreScale ?? 100}</small></span></>;
                   const canOpen = !showingSamples && (role === "Admin" || idea.email === viewerEmail || (idea.contributors ?? []).includes(viewerEmail));
                   return canOpen
                     ? <Link className={className} key={idea.id} to={`${base}/${idea.id}`}>{details}</Link>

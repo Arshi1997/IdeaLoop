@@ -39,8 +39,8 @@ function buildDescription(form) {
     form.category?.trim() && `Category: ${form.category.trim()}`,
     form.techStack?.trim() && `Tech Stack: ${form.techStack.trim()}`,
     form.cost?.trim() && `Estimated Cost: ${form.cost.trim()}`,
-    form.effort?.trim() && `Estimated Effort: ${form.effort.trim()}`,
-    form.timeline?.trim() && `Timeline: ${form.timeline.trim()}`,
+    form.effort?.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
+    form.timeline?.trim() && `Timeline: ${form.timeline.trim()} days`,
   ].filter(Boolean);
   if (meta.length) {
     parts.push(meta.join(" | "));
@@ -119,8 +119,8 @@ function NewIdea() {
       { key: "impact", label: "Expected Business Impact" },
       { key: "techStack", label: "Technology Stack" },
       { key: "cost", label: "Estimated Cost" },
-      { key: "effort", label: "Estimated Effort" },
-      { key: "timeline", label: "Implementation Timeline" },
+      { key: "effort", label: "Estimated Effort (hours)" },
+      { key: "timeline", label: "Implementation Timeline (days)" },
     ];
 
     const required = isDraft ? draftRequired : [...draftRequired, ...submitRequired];
@@ -167,6 +167,18 @@ function NewIdea() {
           .join(", ")}.`
       );
       toast.error("Please complete all mandatory fields.", { id: "idea-validation" });
+      return;
+    }
+
+    const invalidQuantity = ["effort", "timeline"].find((key) =>
+      !Number.isInteger(Number(form[key])) || Number(form[key]) < 1 || Number(form[key]) > 99999
+    );
+    if (invalidQuantity) {
+      const message = invalidQuantity === "effort"
+        ? "Estimated effort must be a whole number of hours between 1 and 99,999."
+        : "Implementation timeline must be a whole number of days between 1 and 99,999.";
+      setError(message);
+      toast.error(message);
       return;
     }
 
@@ -377,8 +389,10 @@ function NewIdea() {
               value={form.title}
               onChange={handleChange}
               placeholder="Enter idea title"
+              maxLength={120}
               required
             />
+            <small className="char-limit">{form.title.length}/120 characters</small>
           </div>
 
           <div className="field">
@@ -432,8 +446,10 @@ function NewIdea() {
               value={form.problem}
               onChange={handleChange}
               placeholder="Describe the existing problem"
+              maxLength={1200}
               required
             />
+            <small className="char-limit">{form.problem.length}/1200 characters</small>
           </div>
 
           <div className="field full-width">
@@ -445,8 +461,10 @@ function NewIdea() {
               value={form.solution}
               onChange={handleChange}
               placeholder="Describe your proposed solution"
+              maxLength={1200}
               required
             />
+            <small className="char-limit">{form.solution.length}/1200 characters</small>
           </div>
 
           <div className="field full-width">
@@ -458,8 +476,10 @@ function NewIdea() {
               value={form.impact}
               onChange={handleChange}
               placeholder="Cost savings, time savings, productivity..."
+              maxLength={1000}
               required
             />
+            <small className="char-limit">{form.impact.length}/1000 characters</small>
           </div>
 
           <div className="field">
@@ -470,8 +490,10 @@ function NewIdea() {
               value={form.techStack}
               onChange={handleChange}
               placeholder="Python, React, AI..."
+              maxLength={200}
               required
             />
+            <small className="char-limit">{form.techStack.length}/200 characters</small>
           </div>
 
           <div className="field">
@@ -482,30 +504,40 @@ function NewIdea() {
               value={form.cost}
               onChange={handleChange}
               placeholder="Example: $5,000"
+              maxLength={60}
               required
             />
+            <small className="char-limit">{form.cost.length}/60 characters</small>
           </div>
 
           <div className="field">
-            <label htmlFor="effort">Estimated Effort *</label>
+            <label htmlFor="effort">Estimated Effort (hours) *</label>
             <input
               id="effort"
+              type="number"
               name="effort"
+              min="1"
+              max="99999"
+              step="1"
               value={form.effort}
               onChange={handleChange}
-              placeholder="Example: 40 hours"
+              placeholder="Example: 40"
               required
             />
           </div>
 
           <div className="field">
-            <label htmlFor="timeline">Implementation Timeline *</label>
+            <label htmlFor="timeline">Implementation Timeline (days) *</label>
             <input
               id="timeline"
+              type="number"
               name="timeline"
+              min="1"
+              max="99999"
+              step="1"
               value={form.timeline}
               onChange={handleChange}
-              placeholder="Example: 2 weeks"
+              placeholder="Example: 14"
               required
             />
           </div>
@@ -519,7 +551,9 @@ function NewIdea() {
               value={form.futureScope}
               onChange={handleChange}
               placeholder="Describe possible future enhancements (optional)"
+              maxLength={1000}
             />
+            <small className="char-limit">{form.futureScope.length}/1000 characters</small>
           </div>
 
           <div className="field full-width">
@@ -531,7 +565,9 @@ function NewIdea() {
               value={form.risks}
               onChange={handleChange}
               placeholder="Describe potential risks and dependencies (optional)"
+              maxLength={1000}
             />
+            <small className="char-limit">{form.risks.length}/1000 characters</small>
           </div>
         </div>
 

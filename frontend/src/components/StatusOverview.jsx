@@ -11,12 +11,15 @@ import {
 
 const statuses = [
   { label: "Draft", color: "#64748b", icon: FileText },
+  { label: "Submitted", color: "#cb7e42", icon: FileText },
   { label: "Under Review", color: "#d97706", icon: Clock },
   { label: "Approved", color: "#16a34a", icon: CheckCircle },
   { label: "Rejected", color: "#dc2626", icon: XCircle },
-  { label: "Collaboration", color: "#7c3aed", icon: Users },
-  { label: "On Hold", color: "#2563eb", icon: Bookmark },
-  { label: "Needs Revision", color: "#ea580c", icon: Pencil }
+  { label: "Needs Revision", color: "#ea580c", icon: Pencil },
+  { label: "Parked", color: "#2563eb", icon: Bookmark },
+  { label: "In Progress", color: "#7c3aed", icon: Users },
+  { label: "Delivered", color: "#15803d", icon: CheckCircle },
+  { label: "Merged", color: "#6d28d9", icon: Users }
 ];
 
 export default function StatusOverview({ ideas, role }) {

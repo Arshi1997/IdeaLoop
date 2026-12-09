@@ -12,6 +12,7 @@ import {
   formatApiError,
   getSessionActor,
 } from "../api/idealoopApi";
+import sampleUsers from "../data/sampleUsers";
 
 const IdeaContext = createContext(null);
 const DRAFTS_STORAGE_KEY = "idealoop-drafts";
@@ -27,8 +28,11 @@ function loadDrafts() {
 }
 
 function normalizeBackendIdea(idea) {
+  const description = idea.description || "";
+  const readMeta = (label) => description.match(new RegExp(`(?:^|\\|)\\s*${label}:\\s*([^|\\n]+)`, "i"))?.[1]?.trim() || "";
   return {
     ...idea,
+    category: idea.category || readMeta("Category"),
     version: idea.current_version ?? 1,
     submittedBy: idea.submitter || "anonymous",
     email: idea.submitter || "",
@@ -36,6 +40,7 @@ function normalizeBackendIdea(idea) {
     adminScore: idea.has_override ? idea.overall : null,
     effectiveScore: idea.overall ?? null,
     progress: idea.progress ?? 0,
+    scoreScale: 5,
     isDraft: false,
   };
 }
@@ -56,6 +61,16 @@ function normalizeDraft(draft) {
 }
 
 export function IdeaProvider({ children }) {
+  const [users, setUsers] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("idealoop-users") || "[]");
+      return [...sampleUsers, ...saved.filter((user) => !sampleUsers.some((sample) => sample.email === user.email))];
+    } catch { return sampleUsers; }
+  });
+  const [projects, setProjects] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("idealoop-projects") || "null") || ["Core Platform", "Customer Experience", "Operations Modernization", "Security & Compliance", "Data & AI"]; }
+    catch { return ["Core Platform", "Customer Experience", "Operations Modernization", "Security & Compliance", "Data & AI"]; }
+  });
   const [backendIdeas, setBackendIdeas] = useState([]);
   const [drafts, setDrafts] = useState(loadDrafts);
   const [loading, setLoading] = useState(true);
@@ -68,6 +83,15 @@ export function IdeaProvider({ children }) {
       // Ignore storage quota errors
     }
   }, [drafts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("idealoop-users", JSON.stringify(users.filter((user) => !sampleUsers.some((sample) => sample.email === user.email))));
+      localStorage.setItem("idealoop-projects", JSON.stringify(projects));
+    } catch (err) {
+      console.error("Organization settings could not be saved", err);
+    }
+  }, [users, projects]);
 
   const refreshIdeas = useCallback(async () => {
     setLoading(true);
@@ -111,6 +135,22 @@ export function IdeaProvider({ children }) {
     setDrafts((prev) => prev.filter((d) => d.id !== draftId));
   }, []);
 
+  const addUser = useCallback((user) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    const normalizedEmail = user.email.trim().toLowerCase();
+    if (users.some((entry) => entry.email.toLowerCase() === normalizedEmail)) return false;
+    setUsers((prev) => [...prev, { ...user, email: normalizedEmail, id: `USER-${crypto.randomUUID().slice(0, 8)}`, role: "User" }]);
+    return true;
+  }, [users]);
+
+  const addProject = useCallback((name) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    const clean = name.trim();
+    if (!clean || projects.some((project) => project.toLowerCase() === clean.toLowerCase())) return false;
+    setProjects((prev) => [...prev, clean]);
+    return true;
+  }, [projects]);
+
   const canDeleteIdea = useCallback((idea) => {
     if (!idea) {
       return false;
@@ -119,16 +159,14 @@ export function IdeaProvider({ children }) {
     if (!email) {
       return false;
     }
-    if (idea.isDraft || idea.status === "Draft") {
-      return (idea.email || "").toLowerCase() === email.toLowerCase();
-    }
-    if (uiRole === "Admin") {
-      return true;
-    }
-    const isOwner =
-      (idea.submitter || "").toLowerCase() === email.toLowerCase() ||
-      (idea.contributors || []).some((c) => c.toLowerCase() === email.toLowerCase());
-    return isOwner && ["Submitted", "Needs Revision"].includes(idea.status);
+    if (!idea.isDraft && idea.status !== "Draft") return false;
+    return uiRole === "Admin" || (idea.email || "").toLowerCase() === email.toLowerCase();
+  }, []);
+
+  const canEditIdea = useCallback((idea) => {
+    if (!idea || (!idea.isDraft && idea.status !== "Draft")) return false;
+    const { email, uiRole } = getSessionActor();
+    return uiRole === "Admin" || Boolean(email && (idea.email || "").toLowerCase() === email.toLowerCase());
   }, []);
 
   const deleteIdea = useCallback(
@@ -153,6 +191,8 @@ export function IdeaProvider({ children }) {
     <IdeaContext.Provider
       value={{
         ideas,
+        users,
+        projects,
         backendIdeas,
         drafts,
         loading,
@@ -161,8 +201,11 @@ export function IdeaProvider({ children }) {
         getIdeaById,
         saveDraft,
         removeDraft,
+        addUser,
+        addProject,
         deleteIdea,
         canDeleteIdea,
+        canEditIdea,
       }}
     >
       {children}
