@@ -8,7 +8,7 @@
     "strategic_alignment": 0.15,
     "clarity_completeness": 0.10,
     "scalability_reusability": 0.10,
-    "innovation": 0.05,
+    "innovation": 0.05
   },
   "link_relations": ["duplicate", "subset", "complementary"],
   "common_checks": {
