@@ -9,6 +9,34 @@ export const api = axios.create({
   },
 });
 
+let pendingRequests = 0;
+const requestListeners = new Set();
+const sendRequest = axios.getAdapter(api.defaults.adapter);
+
+export function subscribeToRequests(listener) {
+  requestListeners.add(listener);
+  return () => requestListeners.delete(listener);
+}
+
+export function getPendingRequestCount() {
+  return pendingRequests;
+}
+
+function changePendingCount(change) {
+  pendingRequests += change;
+  requestListeners.forEach((listener) => listener());
+}
+
+api.defaults.adapter = async (config) => {
+  if (config.url === "/similar") return sendRequest(config);
+  changePendingCount(1);
+  try {
+    return await sendRequest(config);
+  } finally {
+    changePendingCount(-1);
+  }
+};
+
 export function getSessionActor() {
   const email = sessionStorage.getItem("email") || "";
   const name = sessionStorage.getItem("name") || "";
@@ -79,11 +107,6 @@ export async function submitIdea(payload) {
 
 export async function analyseIdea(ideaId) {
   const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/analyse`);
-  return data;
-}
-
-export async function evaluateIdea(ideaId) {
-  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/evaluate`);
   return data;
 }
 
@@ -166,6 +189,11 @@ export async function rejectMerge(proposalId, actor, role) {
   return data;
 }
 
+export async function fetchProgressProjects(actor, role, signal) {
+  const { data } = await api.get("/progress", { params: { actor, role }, signal });
+  return data;
+}
+
 export async function saveImplementationProgress(ideaId, payload) {
   const { data } = await api.put(`/ideas/${encodeURIComponent(ideaId)}/progress`, payload);
   return data;
@@ -217,8 +245,8 @@ export async function fetchDashboard() {
   return data;
 }
 
-export async function fetchCollabs(actor) {
-  const { data } = await api.get("/collabs", { params: { actor } });
+export async function fetchCollabs(actor, role) {
+  const { data } = await api.get("/collabs", { params: { actor, role } });
   return data;
 }
 
@@ -233,7 +261,7 @@ export async function respondToCollab(id, payload) {
 }
 
 export async function fetchNotifications(limit = 50) {
-  const { data } = await api.get("/notifications", { params: { limit, actor: getSessionActor().actor } });
+  const { data } = await api.get("/notifications", { params: { limit, actor: getSessionActor().actor, role: getSessionActor().backendRole } });
   return data;
 }
 

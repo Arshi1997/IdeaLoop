@@ -12,7 +12,8 @@ const columns = [
   ["title", "Idea Title"],
   ["author", "Submitted By"],
   ["version", "Version"],
-  ["score", "Score"],
+  ["score", "AI Score"],
+  ["adminScore", "Admin Score"],
   ["status", "Status"],
   ["progress", "Progress"],
 ];
@@ -92,6 +93,7 @@ function IdeaTable({ ideas, showUser = false, onView, renderProgress, renderActi
                   {showUser && <td>{idea.submittedBy || idea.submitter || "—"}</td>}
                   <td>V{idea.current_version ?? idea.version ?? 1}</td>
                   <td>{aiScore !== null ? `${aiScore} / 5` : "Pending"}</td>
+                  <td>{idea.adminScore != null ? `${idea.adminScore} / 5` : "Pending"}</td>
                   <td>
                     <span
                       className={`status-badge ${(idea.status || "submitted")
@@ -152,6 +154,7 @@ function IdeaTable({ ideas, showUser = false, onView, renderProgress, renderActi
 
       {selectedIdea && (
         <DeleteConfirmation
+          busy={deleting}
           idea={selectedIdea}
           onConfirm={confirmDelete}
           onCancel={() => !deleting && setSelectedIdea(null)}

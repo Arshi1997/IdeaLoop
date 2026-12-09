@@ -1,36 +1,65 @@
-﻿import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChartNoAxesCombined, RefreshCw } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
-import { formatApiError, getSessionActor, saveImplementationProgress } from "../../api/idealoopApi";
+import { fetchProgressProjects, formatApiError, getSessionActor, saveImplementationProgress } from "../../api/idealoopApi";
 import "./ProgressPage.css";
 
 const stages = ["Design", "Development", "Testing", "Deployment"];
 
 function ProgressPage() {
   const navigate = useNavigate();
-  const { backendIdeas, loading, error, refreshIdeas } = useIdeas();
-  const { uiRole, actor } = getSessionActor();
+  const { refreshIdeas } = useIdeas();
+  const { uiRole, actor, backendRole } = getSessionActor();
   const [drafts, setDrafts] = useState({});
   const [saving, setSaving] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const prefix = uiRole === "Admin" ? "/admin" : "/user";
   const detailPath = (idea) => `${prefix}/ideas/${encodeURIComponent(idea.id)}`;
 
-  const executionIdeas = backendIdeas.filter((idea) =>
-    ["Approved", "In Progress", "Delivered"].includes(idea.status)
-  );
+  const [executionIdeas, setExecutionIdeas] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadProjects = useCallback(async (signal) => {
+    setLoading(true);
+    setError("");
+    try {
+      const projects = await fetchProgressProjects(actor, backendRole, signal);
+      if (!signal?.aborted) {
+        setExecutionIdeas(projects.map((idea) => ({
+          ...idea,
+          adminScore: idea.has_override ? idea.overall : null,
+        })));
+      }
+    } catch (err) {
+      if (!signal?.aborted) setError(formatApiError(err, "Could not load progress tracking."));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [actor, backendRole]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => void loadProjects(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadProjects]);
+
   const canEdit = (idea) => actor !== "anonymous" &&
-    (idea.owner || idea.submitter || "").trim().toLowerCase() === actor.trim().toLowerCase();
+    [idea.owner || idea.submitter, ...(idea.id.startsWith("COLLAB-") ? idea.contributors || [] : [])]
+      .some((person) => (person || "").trim().toLowerCase() === actor.trim().toLowerCase());
 
   async function save(idea) {
     setSaving(idea.id);
     setFeedback(null);
     try {
       await saveImplementationProgress(idea.id, { actor, stage: drafts[idea.id] });
-      await refreshIdeas();
+      await Promise.all([loadProjects(), refreshIdeas()]);
       setDrafts((previous) => {
         const next = { ...previous };
         delete next[idea.id];
@@ -52,7 +81,7 @@ function ProgressPage() {
           <h1>Progress Tracking</h1>
           <p>Update your projects and follow approved ideas through delivery.</p>
         </div>
-        <button className="secondary-button" onClick={refreshIdeas} disabled={loading}>
+        <button className="secondary-button" onClick={() => void loadProjects()} disabled={loading || saving !== null}>
           <RefreshCw size={16} aria-hidden="true" /> Refresh
         </button>
       </header>

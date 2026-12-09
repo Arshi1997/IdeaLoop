@@ -65,6 +65,22 @@ def idea_text(i: dict) -> str:
     return f"{t} {t} {i.get('description', '') or ''} {i.get('expected_impact', '') or ''}"
 
 
+_TITLE_FILLER = {"ai", "powered", "based", "assisted", "review", "reviewer", "optimiz", "system", "platform"}
+_TITLE_DOMAINS = {"database", "databas", "sql", "schema"}
+
+
+def title_overlap(first: str, second: str) -> bool:
+    def topics(title):
+        tokens = set(_tokens(title)) - _TITLE_FILLER
+        if re.search(r"\b(sql|databases?|schemas?)\b", title, re.IGNORECASE) or tokens & _TITLE_DOMAINS:
+            tokens = (tokens - _TITLE_DOMAINS) | {"database-workflow"}
+        return tokens
+
+    left, right = topics(first), topics(second)
+    shared = left & right
+    return "database-workflow" in shared or len(shared) >= 2
+
+
 def _tfidf(tokens: list[str], idf: dict) -> dict:
     tf = Counter(tokens)
     return {w: (1 + math.log(c)) * idf.get(w, 1.0) for w, c in tf.items()}

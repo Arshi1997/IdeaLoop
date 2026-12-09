@@ -180,11 +180,6 @@ def similar(text: str, submitter: str):
 
 
 # ---------- AI playbooks
-@router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea")
-def evaluate(idea_id: str):
-    return call(lambda db: s.evaluation_view(s.evaluate_and_save(db, idea_id, "manual", "ai")))
-
-
 @router.post("/ideas/{idea_id}/overlaps", summary="Run duplicate detection (similarity + detect-overlaps)")
 def overlaps(idea_id: str):
     return call(s.detect_and_save, idea_id, "ai")
@@ -251,29 +246,31 @@ class CollaborationSource(CombinedIdea):
 
 class CollaborationInvite(Actor):
     source: CollaborationSource
+    additional_target_ids: list[str] = Field(default_factory=list, max_length=1)
     department: str | None = None
 
 
 class CollaborationResponse(Actor):
     revision: int
-    action: Literal["ai", "custom", "suggest", "approve", "decline"]
+    action: Literal["suggest", "approve", "decline"]
     draft: CombinedIdea | None = None
 
 
 @router.get("/collabs")
-def list_collabs(actor: str):
-    return call(collabs.list_collabs, actor)
+def list_collabs(actor: str, role: Role = "employee"):
+    return call(collabs.list_collabs, actor, role)
 
 
 @router.post("/collabs/{target_id}/invite")
 def invite_collab(target_id: str, body: CollaborationInvite):
-    return call(collabs.invite, target_id, body.actor, {**body.source.model_dump(), "department": body.department})
+    return call(collabs.invite, target_id, body.actor, {**body.source.model_dump(), "department": body.department},
+                body.additional_target_ids)
 
 
 @router.post("/collabs/{collab_id}/respond")
 def respond_collab(collab_id: int, body: CollaborationResponse, background_tasks: BackgroundTasks):
     result = call(collabs.respond, collab_id, body.actor, body.revision, body.action,
-                  body.draft.model_dump() if body.draft else None)
+                  body.draft.model_dump() if body.draft else None, body.role)
     if result["idea_id"]:
         background_tasks.add_task(call, s.analyse_idea, result["idea_id"])
     return result
@@ -283,6 +280,11 @@ def respond_collab(collab_id: int, body: CollaborationResponse, background_tasks
 class ImplementationProgressIn(Actor):
     stage: Literal["Design", "Development", "Testing", "Deployment", "Maintenance", "Live"]
     stage_percentages: dict[str, Annotated[int, Field(strict=True, ge=0, le=100)]] | None = None
+
+
+@router.get("/progress")
+def list_progress(actor: str, role: Role = "employee"):
+    return call(s.list_progress_projects, actor, role)
 
 
 @router.put("/ideas/{idea_id}/progress")
@@ -317,11 +319,14 @@ def get_dashboard():
 
 
 @router.get("/notifications", summary="Mock Slack/Teams messages")
-def notifications(limit: int = 50, actor: str = ""):
+def notifications(limit: int = 50, actor: str = "", role: Role = "employee"):
     def recent(db):
-        events = collabs.notifications(db, actor)
+        events = collabs.notifications(db, actor, role)
+        query = db.query(Notification)
+        if role != "committee":
+            query = query.filter(Notification.channel != "Admin")
         events.extend({"channel": row.channel, "idea_id": row.idea_id, "message": row.message, "at": row.created_at}
-                      for row in db.query(Notification).order_by(Notification.id.desc()).limit(limit))
+                      for row in query.order_by(Notification.id.desc()).limit(limit))
         return sorted(events, key=lambda event: event["at"].timestamp(), reverse=True)[:limit]
     return call(recent)
 

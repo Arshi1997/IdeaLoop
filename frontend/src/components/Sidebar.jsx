@@ -68,6 +68,11 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: ChartNoAxesCombined
     },
     {
+      name: "Collabs",
+      path: "/admin/collaborations",
+      icon: Users
+    },
+    {
       name: "People & Projects",
       path: "/admin/users",
       icon: Users

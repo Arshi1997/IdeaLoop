@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
   Pencil,
-  RefreshCw,
   Rocket,
   Save,
   Sparkles,
@@ -19,7 +18,6 @@ import {
   acceptVersion,
   analyseIdea,
   completeMilestone,
-  evaluateIdea,
   fetchIdeaDetail,
   formatApiError,
   getSessionActor,
@@ -37,6 +35,7 @@ import {
   evaluationMetrics,
 } from "../../data/evaluationMetrics";
 import "./IdeaDetails.css";
+import "./CollaborationsPage.css";
 
 function formatDate(iso) {
   if (!iso) {
@@ -155,7 +154,7 @@ function IdeaDetails() {
   if (loading && !detail) {
     return (
       <div className="content-card">
-        <p>Loading idea details...</p>
+        <p role="status">Loading idea details?</p>
       </div>
     );
   }
@@ -206,7 +205,6 @@ function IdeaDetails() {
     "Overview",
     "AI Evaluation",
     "Execution",
-    "Version History",
   ];
 
   const handleSaveRevision = async () => {
@@ -320,7 +318,7 @@ function IdeaDetails() {
   };
 
   return (
-    <div className="idea-details-page">
+    <div className="idea-details-page" aria-busy={busy || loading}>
       <button
         className="secondary-button back-button"
         onClick={() => navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas")}
@@ -348,7 +346,7 @@ function IdeaDetails() {
           </span>
 
           {detail.ai_status === "pending" &&
-            !["Merged", "Delivered", "Rejected"].includes(idea.status) && (
+            !["Merged", "Collabed", "Delivered", "Rejected"].includes(idea.status) && (
               <button
                 type="button"
                 className="primary-button"
@@ -358,11 +356,11 @@ function IdeaDetails() {
                 }
               >
                 <Sparkles size={16} />
-                Run / Retry AI Analysis
+                Retry AI Analysis
               </button>
             )}
 
-          {isEditable && (isAdmin || isContributor) && (
+          {isEditable && !isAdmin && isContributor && (
             <button type="button" className="secondary-button" disabled={busy} onClick={async () => {
               await runAction(async () => {
                 const result = await improveIdea(idea.id, actor, backendRole);
@@ -394,7 +392,7 @@ function IdeaDetails() {
         </div>
       )}
 
-      {detail.pending_proposal && isEditable && previewId === idea.id && (
+      {detail.pending_proposal && isEditable && !isAdmin && isContributor && previewId === idea.id && (
         <div className="ai-proposal-banner">
           <div className="section-header" style={{ marginBottom: "10px" }}>
             <div className="hint-header">
@@ -477,6 +475,27 @@ function IdeaDetails() {
         </div>
       )}
 
+      {isAdmin && detail.approved_matches?.length > 0 && (
+        <section className="content-card">
+          <h2>Matches approved ideas</h2>
+          <ul>
+            {detail.approved_matches.map((match) => (
+              <li key={match.id}>
+                <Link to={`/admin/ideas/${encodeURIComponent(match.id)}`}>{match.id} ? {match.title}</Link>
+                <p>{match.explanation}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {idea.status === "Collabed" && (
+        <section className="content-card">
+          <p>This original idea was combined into {idea.parent_id}.</p>
+          <Link to={isAdmin ? "/admin/collaborations" : "/user/collaborations"}>Open Collabs</Link>
+        </section>
+      )}
+
       {detail.decision?.reason && (
         <section className="content-card">
           <h2>Decision: {detail.decision.to}</h2>
@@ -486,8 +505,12 @@ function IdeaDetails() {
 
       <div className="evaluation-summary">
         <div className="score-card">
-          <p>Score</p>
+          <p>AI Score</p>
           <h2>{latestAiOverall != null ? `${latestAiOverall} / 5` : "Pending"}</h2>
+        </div>
+        <div className="score-card">
+          <p>Admin Score</p>
+          <h2>{latestEv?.overrides?.length ? `${latestEv.overall} / 5` : "Pending"}</h2>
         </div>
       </div>
 
@@ -628,28 +651,11 @@ function IdeaDetails() {
         <section className="content-card">
           <div className="section-header">
             <h2>AI Evaluation & Rubric (1–5 Scale)</h2>
-            <div className="table-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy || ["Merged", "Delivered", "Rejected"].includes(idea.status)}
-                onClick={() =>
-                  runAction(
-                    () => evaluateIdea(idea.id),
-                    "Re-evaluated idea with AI!"
-                  )
-                }
-              >
-                <RefreshCw size={15} />
-                Re-run Evaluation
-              </button>
-
-            </div>
           </div>
 
           {!latestEv ? (
             <p className="muted-text">
-              AI evaluation is pending. Click "Run / Retry AI Analysis" or "Re-run Evaluation" above.
+              AI evaluation is pending. Use "Retry AI Analysis" to finish the initial evaluation.
             </p>
           ) : (
             <>
@@ -1057,40 +1063,17 @@ function IdeaDetails() {
         </section>
       )}
 
-      {/* VERSION HISTORY */}
-      {activeTab === "Version History" && (
+      {idea.id.startsWith("COLLAB-") && (isAdmin || isContributor) && (
         <section className="content-card">
-          <div className="section-header">
-            <h2>Version History</h2>
-          </div>
-
-          {[...(detail.versions || [])].reverse().map((v) => (
-            <details key={v.version} className="version-item" open={v.is_current}>
-              <summary>
-                Version v{v.version} — {v.source} ({v.status})
-                {v.is_current ? " [Current]" : ""}
-                {v.overall_score !== null ? ` | Score: ${v.overall_score} / 5` : ""}
-              </summary>
-              <p>
-                Created by {v.created_by} on {formatDate(v.created_at)}
-              </p>
-              <p>
-                <strong>Summary:</strong> {v.change_summary}
-              </p>
-              <div className="history-field">
-                <strong>Title</strong>
-                <p>{v.title}</p>
-              </div>
-              <div className="history-field">
-                <strong>Description</strong>
-                <p>{v.description}</p>
-              </div>
-              <div className="history-field">
-                <strong>Expected Impact</strong>
-                <p>{v.expected_impact || "Not provided"}</p>
-              </div>
-            </details>
-          ))}
+          <div className="section-header"><h2>Shared Activity Log</h2></div>
+          <ul className="collab-invitations">
+            {[...(detail.audit_trail || [])].reverse().map((event, index) => (
+              <li key={`${event.at}-${index}`}>
+                <strong>{event.action.replaceAll("_", " ")}</strong>
+                <span>{event.actor} ? {formatDate(event.at)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -1164,6 +1147,7 @@ function IdeaDetails() {
 
       {showDeleteModal && (
         <DeleteConfirmation
+          busy={busy}
           idea={idea}
           onConfirm={handleDelete}
           onCancel={() => !busy && setShowDeleteModal(false)}

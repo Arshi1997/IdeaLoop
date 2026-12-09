@@ -6,7 +6,8 @@ import "./DeleteConfirmation.css";
 function DeleteConfirmation({
   idea,
   onConfirm,
-  onCancel
+  onCancel,
+  busy = false
 }) {
 
   const cancelRef = useRef(null);
@@ -17,7 +18,7 @@ function DeleteConfirmation({
 
     const handleEscape = (event) => {
 
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !busy) {
         onCancel();
       }
 
@@ -35,7 +36,7 @@ function DeleteConfirmation({
       );
     };
 
-  }, [onCancel]);
+  }, [onCancel, busy]);
 
   if (!idea) {
     return null;
@@ -44,7 +45,7 @@ function DeleteConfirmation({
   return (
     <div
       className="delete-modal-overlay"
-      onClick={onCancel}
+      onClick={busy ? undefined : onCancel}
     >
 
       <div
@@ -67,7 +68,7 @@ function DeleteConfirmation({
             type="button"
             className="modal-close-button"
             aria-label="Close confirmation"
-            onClick={onCancel}
+            onClick={busy ? undefined : onCancel}
           >
             <X size={20} />
           </button>
@@ -102,7 +103,7 @@ function DeleteConfirmation({
             ref={cancelRef}
             type="button"
             className="secondary-button"
-            onClick={onCancel}
+            onClick={busy ? undefined : onCancel}
           >
             Cancel
           </button>
@@ -110,10 +111,11 @@ function DeleteConfirmation({
           <button
             type="button"
             className="danger-button"
+            disabled={busy}
             onClick={onConfirm}
           >
             <Trash2 size={16} />
-            Delete Idea
+            {busy ? "Deleting?" : "Delete Idea"}
           </button>
 
         </div>

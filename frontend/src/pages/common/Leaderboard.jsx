@@ -23,7 +23,7 @@ export default function Leaderboard({ role }) {
     })) : submitted;
     return {
       showingSamples: samples,
-      ranked: source.map((idea) => ({ ...idea, rankingScore: Number(idea.adminScore ?? idea.score) }))
+      ranked: source.map((idea) => ({ ...idea, rankingScore: Number(idea.effectiveScore ?? idea.adminScore ?? idea.score ?? NaN) }))
         .sort((a, b) => (Number.isFinite(b.rankingScore) ? b.rankingScore : -1) - (Number.isFinite(a.rankingScore) ? a.rankingScore : -1) || a.title.localeCompare(b.title))
     };
   }, [ideas]);
@@ -53,7 +53,7 @@ export default function Leaderboard({ role }) {
             {item === "Overall" ? <Trophy size={16} /> : item === "Department" ? <Medal size={16} /> : <Award size={16} />}{item}
           </button>
         ))}
-        <span className="leaderboard-score-note">{showingSamples ? "Sample AI scores" : ranked.some((idea) => idea.adminScore != null) ? "Admin-adjusted scores first" : "AI evaluation scores"} · out of {ranked[0]?.scoreScale ?? 100}</span>
+        <span className="leaderboard-score-note">{showingSamples ? "Sample AI scores" : "Final saved scores"} · out of {ranked[0]?.scoreScale ?? 100}</span>
       </div>
 
       {ranked.length === 0 ? <section className="leaderboard-empty">Ideas will appear here after they are submitted for review.</section> : (

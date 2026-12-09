@@ -110,7 +110,8 @@ export function IdeaProvider({ children }) {
     refreshIdeas();
   }, [refreshIdeas]);
 
-  const ideas = [...backendIdeas, ...drafts.map(normalizeDraft)];
+  const standaloneIdeas = backendIdeas.filter((idea) => !idea.id.startsWith("COLLAB-"));
+  const ideas = [...standaloneIdeas, ...drafts.map(normalizeDraft)];
 
   const getIdeaById = useCallback(
     (id) => ideas.find((idea) => idea.id === id),
@@ -193,7 +194,8 @@ export function IdeaProvider({ children }) {
         ideas,
         users,
         projects,
-        backendIdeas,
+        backendIdeas: standaloneIdeas,
+        collaborationIdeas: backendIdeas.filter((idea) => idea.id.startsWith("COLLAB-")),
         drafts,
         loading,
         error,

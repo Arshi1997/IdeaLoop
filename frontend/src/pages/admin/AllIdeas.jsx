@@ -94,6 +94,7 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
               <option value="Delivered">Delivered</option>
               <option value="Rejected">Rejected</option>
               <option value="Merged">Merged</option>
+              <option value="Collabed">Collabed</option>
             </select>
           )}
 

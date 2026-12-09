@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, inspect
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, func, inspect, select
 
 from .config import DB_URL
 
@@ -195,6 +195,34 @@ class Notification(Base):
     created_at = Column(DateTime(timezone=True), default=now)
 
 
+def reconcile_collaborated_ideas(connection):
+    """Repair source status for collaborations finalized before source updates were introduced."""
+    rows = connection.execute(
+        select(Collaboration.id, Collaboration.idea_id, Collaboration.source,
+               Collaboration.target_id, Collaboration.recipient)
+        .join(Idea, Collaboration.idea_id == Idea.id)
+        .where(Collaboration.status.in_(("approved", "submitted")),
+               Idea.status.in_(("Approved", "In Progress", "Delivered")))
+        .order_by(Collaboration.id)
+    ).all()
+    for row in rows:
+        targets = row.source.get("_target_owners", {row.target_id: row.recipient})
+        for target_id, owner in targets.items():
+            if target_id == row.idea_id or not owner:
+                continue
+            result = connection.execute(Idea.__table__.update().where(
+                Idea.id == target_id,
+                Idea.status.in_(("Submitted", "Under Review")),
+                func.lower(func.trim(Idea.submitter)) == owner.strip().lower(),
+                (Idea.parent_id.is_(None) | (Idea.parent_id == row.idea_id)),
+            ).values(status="Collabed", parent_id=row.idea_id))
+            if result.rowcount:
+                connection.execute(AuditEvent.__table__.insert().values(
+                    idea_id=target_id, actor="system", action="collaboration_source_reconciled",
+                    detail={"collaboration_id": row.id, "parent_id": row.idea_id},
+                ))
+
+
 def init_db():
     Base.metadata.create_all(engine)
     # Keep existing undecided ideas in the admin review queue.
@@ -208,3 +236,4 @@ def init_db():
         connection.execute(Evaluation.__table__.update().where(
             Evaluation.recommendation == "park"
         ).values(recommendation="reject"))
+        reconcile_collaborated_ideas(connection)

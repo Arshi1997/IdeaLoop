@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Sparkles, Users } from "lucide-react";
 
 import { useIdeas } from "../../context/IdeaContext";
 import {
-  checkSimilarWhileTyping,
   formatApiError,
   getSessionActor,
   inviteCollab,
@@ -66,7 +65,7 @@ function NewIdea() {
 
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [similarHints, setSimilarHints] = useState([]);
+  const [inviteIds, setInviteIds] = useState([]);
   const [duplicateState, setDuplicateState] = useState(null);
   const [suggestionMessage, setSuggestionMessage] = useState("");
   const [suggesting, setSuggesting] = useState(false);
@@ -81,31 +80,6 @@ function NewIdea() {
     }
     return EMPTY_FORM;
   });
-
-  useEffect(() => {
-    const queryText = [form.title, form.problem, form.solution]
-      .filter(Boolean)
-      .join(" ")
-      .trim();
-
-    if (queryText.length < 12) return undefined;
-
-    let active = true;
-
-    const timer = setTimeout(async () => {
-      try {
-        const res = await checkSimilarWhileTyping(queryText, getSessionActor().actor);
-        if (active) setSimilarHints(res?.matches || []);
-      } catch {
-        // Ignore background hint errors
-      }
-    }, 450);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [form.title, form.problem, form.solution]);
 
   const hasContext = [form.title, form.problem, form.solution].some((value) => value.trim());
   const hasBlankFields = ideaFields.some((key) => !form[key].trim());
@@ -154,7 +128,6 @@ function NewIdea() {
     setSuggestionMessage("");
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value }));
-    if (["title", "problem", "solution"].includes(name)) setSimilarHints([]);
     setError("");
     setDuplicateState(null);
   };
@@ -259,8 +232,9 @@ function NewIdea() {
         confirm_new: confirmNew,
       });
 
-      if (result.status === "possible_duplicate") {
+      if (["own_duplicate", "possible_duplicate"].includes(result.status)) {
         setDuplicateState(result);
+        setInviteIds(result.status === "possible_duplicate" && result.matches?.length === 1 ? [result.matches[0].id] : []);
         toast.info(result.message || "Similar ideas already exist.");
         return;
       }
@@ -269,6 +243,8 @@ function NewIdea() {
         removeDraft(draftId);
       }
       await refreshIdeas();
+
+      if (result.approved_matches?.length) toast.info("Admin was notified about the matching approved idea.");
 
       if (result.ai_status === "pending") {
         toast.info(
@@ -288,12 +264,13 @@ function NewIdea() {
     }
   };
 
-  const handleInvite = async (targetIdeaId) => {
+  const handleInvite = async (targetIdeaId, additionalTargetIds = []) => {
     const { actor } = getSessionActor();
     setSubmitting(true);
     try {
       await inviteCollab(targetIdeaId, {
         actor,
+        additional_target_ids: additionalTargetIds,
         department: form.department.trim(),
         source: { title: form.title.trim(), description: `${buildDescription(form)}\n\nEstimated Cost: INR ${form.cost.trim()}`, expected_impact: form.impact.trim() },
       });
@@ -337,38 +314,16 @@ function NewIdea() {
           </div>
         )}
 
-        {similarHints.length > 0 && !duplicateState && (
-          <div className="similar-hint-box">
-            <div className="hint-header">
-              <Sparkles size={16} />
-              <strong>{similarHints.length} similar pending idea(s) from other users:</strong>
-            </div>
-            <ul>
-              {similarHints.map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => navigate(`/user/ideas/${encodeURIComponent(hit.id)}`)}
-                  >
-                    {hit.id}: {hit.title}
-                  </button>{" "}
-                  <span className="muted-text">
-                    ({hit.status}, {Math.round((hit.similarity || 0) * 100)}% text match)
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
         {duplicateState && (
           <div className="duplicate-warning-box" role="region" aria-label="Duplicate ideas detected">
             <div className="hint-header">
               <AlertTriangle size={18} />
-              <strong>Possible Duplicate Detected</strong>
+              <strong>{duplicateState.status === "own_duplicate" ? "Similar idea in your account" : "Similar pending ideas"}</strong>
             </div>
             <p>{duplicateState.message}</p>
+            {duplicateState.status === "possible_duplicate" && (
+              <p>Would you like to collaborate? Select up to two matching ideas to invite their authors.</p>
+            )}
 
             <div className="duplicate-match-list">
               {(duplicateState.matches || []).map((m) => (
@@ -379,7 +334,7 @@ function NewIdea() {
                     </strong>{" "}
                     <span className="status-badge">{m.relation}</span>{" "}
                     <span className="muted-text">
-                      ({m.status}, {Math.round((m.similarity || 0) * 100)}% match)
+                      ({m.status}{m.relation === "related_distinct" ? ", related scope" : ""})
                     </span>
                     <p className="muted-text" style={{ marginTop: "6px" }}>
                       {m.explanation}
@@ -393,15 +348,15 @@ function NewIdea() {
                     >
                       View
                     </button>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={submitting}
-                      onClick={() => handleInvite(m.id)}
-                    >
-                      <Users size={15} />
-                      Invite to Collab
-                    </button>
+                    {duplicateState.status !== "own_duplicate" && (
+                      <label>
+                        <input type="checkbox" checked={inviteIds.includes(m.id)}
+                          disabled={submitting || (!inviteIds.includes(m.id) && inviteIds.length >= 2)}
+                          onChange={(event) => setInviteIds(event.target.checked
+                            ? [...inviteIds, m.id] : inviteIds.filter((id) => id !== m.id))} />
+                        Invite this author
+                      </label>
+                    )}
                   </div>
                 </div>
               ))}
@@ -416,14 +371,22 @@ function NewIdea() {
               >
                 Keep Editing
               </button>
+              {duplicateState.status !== "own_duplicate" && (
+                <>
+                  <button type="button" className="secondary-button" disabled={submitting || !inviteIds.length}
+                    onClick={() => handleInvite(inviteIds[0], inviteIds.slice(1))}>
+                    <Users size={15} /> Yes, submit collaboration request
+                  </button>
               <button
                 type="button"
                 className="primary-button"
                 disabled={submitting}
                 onClick={() => submitToBackend(true)}
               >
-                {submitting ? "Submitting..." : "Submit Anyway"}
+                {submitting ? "Submitting..." : "No, submit my own idea"}
               </button>
+                </>
+              )}
             </div>
           </div>
         )}

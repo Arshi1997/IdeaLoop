@@ -12,6 +12,7 @@ import Leaderboard from "./pages/common/Leaderboard";
 import OrganizationSettings from "./pages/admin/OrganizationSettings";
 
 // Custom Toast
+import RequestActivity from "./components/RequestActivity";
 import { Toaster } from "./components/toast";
 
 // Layout
@@ -36,6 +37,7 @@ function App() {
   return (
     <IdeaProvider>
       <Toaster />
+      <RequestActivity />
 
       <Routes>
         {/* Login */}
@@ -105,6 +107,7 @@ function App() {
             element={<Navigate to="/admin/all-ideas?status=Rejected" replace />}
           />
           <Route path="progress" element={<ProgressPage />} />
+          <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="business-impact" element={<BusinessImpactPage />} />
           <Route path="users" element={<OrganizationSettings />} />
           <Route path="leaderboard" element={<Leaderboard role="Admin" />} />

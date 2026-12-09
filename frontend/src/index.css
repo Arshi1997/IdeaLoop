@@ -7,16 +7,18 @@
 
 :root {
   font-family: "Segoe UI", Arial, Helvetica, sans-serif;
-  color: #3d3b38;
-  background-color: #f4f3f0;
+  color: #263548;
+  background-color: #edf3fa;
   color-scheme: light;
 
-  --primary-color: #e88543;
-  --primary-hover: #d87332;
-  --background-color: #f4f3f0;
-  --text-color: #3d3b38;
-  --secondary-text: #76736e;
-  --border-color: #e2dfd9;
+  --primary-color: #aa4d20;
+  --primary-hover: #8d3d18;
+  --background-color: #edf3fa;
+  --text-color: #263548;
+  --secondary-text: #526176;
+  --border-color: #d9e2ed;
+  --accent-surface: #ffead9;
+  --panel-surface: #f8fafd;
   --white: #ffffff;
 }
 

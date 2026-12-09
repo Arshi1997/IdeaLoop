@@ -1,0 +1,22 @@
+﻿.request-activity-region {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  z-index: 110;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+.request-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: var(--panel-surface);
+  color: var(--text-color);
+  box-shadow: 0 5px 18px #25384e22;
+  font-size: 14px;
+}
+.request-activity svg { color: var(--primary-color); animation: request-spin .85s linear infinite; }
+@keyframes request-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .request-activity svg { animation: none; } }

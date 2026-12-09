@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 
@@ -8,8 +8,13 @@ import { useIdeas } from "../../context/IdeaContext";
 import { isUserIdea } from "../../api/idealoopApi";
 
 function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
-  const { ideas, error } = useIdeas();
+  const { ideas, error, refreshIdeas } = useIdeas();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const timer = setTimeout(() => void refreshIdeas(), 0);
+    return () => clearTimeout(timer);
+  }, [refreshIdeas]);
 
   const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
@@ -112,6 +117,7 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
               <option value="Delivered">Delivered</option>
               <option value="Rejected">Rejected</option>
               <option value="Merged">Merged</option>
+              <option value="Collabed">Collabed</option>
               <option value="Draft">Draft</option>
             </select>
           )}
