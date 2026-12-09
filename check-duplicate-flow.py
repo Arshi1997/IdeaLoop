@@ -158,10 +158,19 @@ def main():
               f"status={body.get('status')!r}; lower FALLBACK_DUPLICATE_SIMILARITY if this fails")
 
         before = idea_count()
-        r = post("/ideas", {**UNRELATED, "title": "Covered bike parking at Bengaluru office", "submitter": "kiran"})
+        # Must not resemble any idea saved earlier in this test, or the similarity fallback
+        # will (correctly) flag it as a duplicate instead of saving it.
+        r = post("/ideas", {"title": "Paperless visitor sign-in kiosk",
+                            "department": "Administration",
+                            "description": "Replace the paper visitor register at reception with a tablet kiosk "
+                                           "that prints badges and emails the host when their guest arrives.",
+                            "expected_impact": "Faster check-in and a searchable visitor log for security audits.",
+                            "submitter": "kiran"})
         body = r.json() if r.status_code == 200 else {}
         check("Submission succeeds while AI is down", r.status_code == 200 and body.get("status") == "submitted",
-              f"HTTP {r.status_code}")
+              f"HTTP {r.status_code}, status={body.get('status')!r}"
+              + (f", matches={[(m['id'], m['similarity']) for m in body.get('matches', [])]}"
+                 if body.get("matches") else ""))
         check("Idea is actually saved", idea_count() == before + 1)
         check("Response says AI is pending", body.get("ai_status") == "pending", f"ai_status={body.get('ai_status')!r}")
         down_id = (body.get("idea") or {}).get("id")
