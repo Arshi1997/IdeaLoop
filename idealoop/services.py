@@ -20,6 +20,11 @@ class WorkflowError(ValueError):
     """The request breaks a workflow rule (HTTP 400)."""
 
 
+# When the AI duplicate check is unavailable, ideas at least this similar (stage-1 text similarity,
+# 0-1) are still shown as possible duplicates. Tune it on your own data.
+FALLBACK_DUPLICATE_SIMILARITY = 0.5
+
+
 @contextmanager
 def session():
     db = SessionLocal()
@@ -77,7 +82,54 @@ def similar_while_typing(db, text: str, k: int = SIMILAR_TOP_K) -> list[dict]:
     return [{"id": h["id"], "title": h["title"], "status": h["status"], "similarity": h["similarity"]} for h in hits]
 
 
-def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: str | None = None) -> dict:
+def check_duplicates(db, data: dict) -> dict:
+    """Duplicate check on a draft BEFORE it is saved: stage 1 similarity, then the detect-overlaps
+    playbook. Writes nothing. Returns the existing ideas the AI judged to overlap (LINK_RELATIONS)."""
+    draft = {"id": "NEW", "title": data["title"], "department": data.get("department"),
+             "description": data["description"], "expected_impact": data.get("expected_impact"),
+             "status": "Draft", "version": 1}
+    pool = [i for i in all_ideas(db) if i["status"] != "Merged"]
+    cands = similarity.rank(similarity.idea_text(draft), pool, k=SIMILAR_TOP_K)
+    if not cands:
+        return {"matches": [], "candidates": [], "ai_available": True}
+    try:
+        report, ver = run_playbook("detect-overlaps", {
+            "idea": {k: draft[k] for k in ("id", "title", "department", "description", "expected_impact", "version")},
+            "candidates": [{k: c[k] for k in ("id", "title", "department", "description", "expected_impact")}
+                           for c in cands]})
+    except Exception:
+        # AI unavailable (rate limit, 503, bad output): fall back to similarity alone, so the user is
+        # still warned about very close matches instead of the submission failing.
+        matches = [{"id": c["id"], "title": c["title"], "status": c["status"], "similarity": c["similarity"],
+                    "relation": "similar",
+                    "explanation": "Very similar wording (AI check unavailable; based on text similarity only)."}
+                   for c in cands if c["similarity"] >= FALLBACK_DUPLICATE_SIMILARITY]
+        return {"matches": matches, "ai_available": False,
+                "candidates": [{"id": c["id"], "title": c["title"], "similarity": c["similarity"]} for c in cands]}
+    by_id = {c["id"]: c for c in cands}
+    matches = [{"id": p.id, "title": by_id[p.id]["title"], "status": by_id[p.id]["status"],
+                "similarity": by_id[p.id]["similarity"], "relation": p.relation, "explanation": p.explanation}
+               for p in report.pairs if p.id in by_id and p.relation in LINK_RELATIONS]
+    return {"matches": matches, "playbook_version": ver,
+            "candidates": [{"id": c["id"], "title": c["title"], "similarity": c["similarity"]} for c in cands]}
+
+
+def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: str | None = None,
+                confirm_new: bool = False) -> dict:
+    """Submit flow:
+    1. Duplicate check first (nothing saved yet). If existing ideas match, return them with
+       status "possible_duplicate" so the UI can show "this idea already exists" and offer
+       Join existing idea (join_existing_idea) or Submit anyway (call again with confirm_new=True).
+    2. Otherwise save as v1 / Submitted, then link overlaps, then evaluate + suggest v2.
+    """
+    if run_ai and not confirm_new:
+        dup = check_duplicates(db, data)
+        if dup["matches"]:
+            n = len(dup["matches"])
+            return {"status": "possible_duplicate", "idea": None, "matches": dup["matches"],
+                    "message": (f"{n} existing idea{'s' if n > 1 else ''} look{'' if n > 1 else 's'} like yours. "
+                                "Join an existing idea, or submit yours anyway if it is different.")}
+
     idea = Idea(id=idea_id or next_id(db), title=data["title"], department=data.get("department"),
                 description=data["description"], expected_impact=data.get("expected_impact"),
                 submitter=submitter, contributors=[submitter], status="Submitted",
@@ -85,15 +137,66 @@ def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: st
     db.add(idea)
     db.flush()
     ensure_v1(db, idea, submitter)
-    audit(db, idea.id, submitter, "submitted")
+    audit(db, idea.id, submitter, "submitted", duplicate_warning_overridden=confirm_new)
     notify(db, idea.id, f"New idea {idea.id} '{idea.title}' submitted by {submitter}.")
-    out = {"idea": idea_dict(idea)}
+    out = {"status": "submitted", "idea": idea_dict(idea)}
     if run_ai:
-        out["evaluation"] = evaluation_view(evaluate_and_save(db, idea.id, trigger="submitted", actor="ai"))
-        out["overlaps"] = detect_and_save(db, idea.id, actor="ai")
-        p = _open_proposal(db, idea.id)
-        out["proposal"] = _version_dict(p) if p else None   # the AI's suggested v2, if any
+        db.commit()   # the idea is saved for good here, whatever happens to the AI calls below
+        out.update(_run_ai_analysis(db, idea.id, trigger="submitted"))
     return out
+
+
+def _run_ai_analysis(db, idea_id: str, trigger: str) -> dict:
+    """Overlap check, then evaluation + suggested v2. If the AI fails, its half-written results are
+    rolled back, the failure is audited, and the idea stays saved with ai_status "pending"."""
+    try:
+        overlaps = detect_and_save(db, idea_id, actor="ai")
+        ev = evaluate_and_save(db, idea_id, trigger=trigger, actor="ai")
+        db.commit()
+    except Exception as e:
+        db.rollback()   # drops only the AI's partial writes; everything committed before stays
+        audit(db, idea_id, "ai", "ai_analysis_failed", trigger=trigger, error=str(e)[:500])
+        notify(db, idea_id, f"AI analysis for {idea_id} is pending: the AI service was unavailable. "
+                            "It will need a retry.")
+        return {"ai_status": "pending", "ai_error": str(e)[:300],
+                "overlaps": None, "evaluation": None, "proposal": None}
+    p = _open_proposal(db, idea_id)
+    return {"ai_status": "done", "overlaps": overlaps, "evaluation": evaluation_view(ev),
+            "proposal": _version_dict(p) if p else None}   # proposal = the AI's suggested v2, if any
+
+
+def analyse_idea(db, idea_id: str) -> dict:
+    """POST /ideas/{id}/analyse - run (or retry) the AI analysis, e.g. after it failed on submit."""
+    idea = _get(db, idea_id)
+    if idea.status in ("Merged", "Delivered"):
+        raise WorkflowError(f"{idea_id} is {idea.status}; there is nothing to analyse.")
+    result = _run_ai_analysis(db, idea_id, trigger="retry")
+    return {"idea": idea_dict(_get(db, idea_id)), **result}
+
+
+def ideas_pending_ai(db) -> list[dict]:
+    """Ideas that were saved but never got an AI evaluation (e.g. the AI was down at submit time)."""
+    evaluated = {r[0] for r in db.query(Evaluation.idea_id).distinct()}
+    return [{"id": i.id, "title": i.title, "status": i.status}
+            for i in db.query(Idea).order_by(Idea.id)
+            if i.id not in evaluated and i.status not in ("Merged", "Delivered")]
+
+
+def join_existing_idea(db, idea_id: str, user: str, note: str = "") -> dict:
+    """The user found their idea already exists: add them as a contributor instead of creating a duplicate.
+    An optional note (what they would add) is posted as a comment on the existing idea."""
+    idea = _get(db, idea_id)
+    if idea.status == "Merged" and idea.parent_id:
+        idea = _get(db, idea.parent_id)          # merged ideas live on in their initiative
+    if idea.status == "Delivered":
+        raise WorkflowError(f"{idea.id} is already delivered; submit a new idea that builds on it instead.")
+    if user not in (idea.contributors or []):
+        idea.contributors = [*(idea.contributors or []), user]   # reassign so the JSON column is saved
+        audit(db, idea.id, user, "contributor_joined", via="duplicate_check")
+        notify(db, idea.id, f"{user} joined {idea.id} '{idea.title}' as a contributor.")
+    if note.strip():
+        add_comment(db, idea.id, user, "employee", note.strip())
+    return idea_dict(idea)
 
 
 def weighted_overall(scores: dict) -> float:
@@ -460,6 +563,7 @@ def idea_detail(db, idea_id: str) -> dict:
                  "owner": idea.owner, "reviewer": idea.reviewer,
                  "children": [c.id for c in db.query(Idea).filter_by(parent_id=idea_id)]},
         "current_version": idea.current_version or 1,
+        "ai_status": "done" if evs else "pending",                        # pending -> show "Retry AI analysis"
         "pending_proposal": _version_dict(pending) if pending else None,   # "AI suggested v2" banner
         "versions": list_versions(db, idea_id),                            # version timeline
         "evaluations": [{**evaluation_view(e), "overrides": [

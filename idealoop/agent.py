@@ -36,6 +36,9 @@ def make_model():
             api_key=config.GROQ_API_KEY,
             temperature=0,
             max_tokens=8000,
+            retries=3,
+            delay_between_retries=2,
+            exponential_backoff=True,
         )
     from agno.models.google import Gemini
     return Gemini(
@@ -44,8 +47,11 @@ def make_model():
         temperature=0,
         max_output_tokens=16000,
         thinking_level=config.GEMINI_THINKING_LEVEL,
+        retries=3,                    # NEW: retry temporary errors like 503
+        delay_between_retries=2,
+        exponential_backoff=True,     # waits 2s, 4s, 8s
     )
-
+    
 def playbook(name: str):
     pb = PLAYBOOKS.get_skill(name)
     if pb is None:

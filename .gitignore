@@ -1,26 +1,261 @@
-# Python
-venv/
+
+# ==========================================
+# React / Node.js
+# ==========================================
+
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/install-state.gz
+
+# Frontend build output
+/frontend/dist/
+/frontend/dist-ssr/
+/frontend/build/
+
+# Vite cache
+.vite/
+.vite-temp/
+
+# Node.js logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Frontend testing
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+
+# ==========================================
+# Python Backend
+# ==========================================
+
+# Byte-compiled / optimized files
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.Python
+conda-meta/
+__pypackages__/
+
+# Distribution / packaging
+/backend/build/
+/backend/dist/
+/backend/lib/
+/backend/lib64/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Python testing and coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache/
+nosetests.xml
+coverage.xml
+*.cover
+*.py.cover
+*.lcov
+.hypothesis/
 .pytest_cache/
+cover/
 
-# Secrets (keep .env.example, ignore the real file)
+# Python development tools
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+cython_debug/
+.pdm-python
+.pdm-build/
+.pixi/*
+!.pixi/config.toml
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+
+# Python configuration
+.pypirc
+.spyderproject
+.spyproject
+.ropeproject
+
+# Temporary Python files
+tempCodeRunnerFile.py
+
+
+# ==========================================
+# Environment Variables and Secrets
+# ==========================================
+
 .env
+.env.*
+.envrc
+!.env.example
+!.env.template
+*.local
+
+# Certificates and private keys
 *.pem
+*.key
+*.p12
+*.pfx
 
-# Agno session store (generated at runtime)
-agno.db
-agno.db-journal
-agno.db-wal
-agno.db-shm
+# Credential files
+credentials.json
+service-account.json
+secrets.json
+.streamlit/secrets.toml
 
-# Logs and editor/OS files
+
+# ==========================================
+# Database and Local Storage
+# ==========================================
+
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Django
+local_settings.py
+
+# Flask
+instance/
+.webassets-cache/
+
+# Scrapy
+.scrapy/
+
+# Redis
+*.rdb
+*.aof
+
+# Celery
+celerybeat-schedule*
+celerybeat.pid
+
+# RabbitMQ
+mnesia/
+rabbitmq/
+rabbitmq-data/
+
+# ActiveMQ
+activemq-data/
+
+
+# ==========================================
+# Logs and Temporary Files
+# ==========================================
+
 *.log
+logs/
+*.pid
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+temp/
+tmp/
+
+
+# ==========================================
+# IDE and Editor Settings
+# ==========================================
+
 .vscode/
 .idea/
-.DS_Store
-Thumbs.db
+*.iml
+.history/
+*.sublime-workspace
 
-# IdeaLoop eval outputs
-idealoop/evals/out/
-idealoop/idealoop.db
+
+# ==========================================
+# Operating System Files
+# ==========================================
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+
+
+# ==========================================
+# Documentation Build Output
+# ==========================================
+
+docs/_build/
+/site/
+.pybuilder/
+target/
+
+
+# ==========================================
+# Other Python Tools
+# ==========================================
+
+*.mo
+*.pot
+*.sage.py
+.abstra/
+marimo/_static/
+marimo/_lsp/
+__marimo__/
+
+

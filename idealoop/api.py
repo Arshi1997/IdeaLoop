@@ -38,11 +38,17 @@ class Actor(BaseModel):
 
 class IdeaIn(BaseModel):
     title: str
-    department: str = ""
+    department: str | None = None
     description: str
-    expected_impact: str = ""
+    expected_impact: str | None = None
     submitter: str
     run_ai: bool = True
+    confirm_new: bool = False   # true when the user clicks "Submit anyway" after a duplicate warning
+
+
+class JoinIn(BaseModel):
+    actor: str
+    note: str = ""              # optional: what the user would add to the existing idea
 
 
 class RevisionIn(BaseModel):
@@ -91,9 +97,28 @@ class VersionDecisionIn(Actor):
 
 
 # ---------- ideas
-@router.post("/ideas", summary="Submit an idea (runs evaluate + overlap playbooks)")
+@router.post("/ideas", summary="Submit an idea: duplicate check first, then save + evaluate",
+             description="Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
+                         "already exists. Resend with confirm_new=true to submit anyway, or call "
+                         "/ideas/{id}/join to join the existing idea. Otherwise returns status 'submitted'.")
 def submit(body: IdeaIn):
-    return call(s.submit_idea, body.model_dump(exclude={"submitter", "run_ai"}), body.submitter, body.run_ai)
+    return call(s.submit_idea, body.model_dump(exclude={"submitter", "run_ai", "confirm_new"}),
+                body.submitter, body.run_ai, confirm_new=body.confirm_new)
+
+
+@router.post("/ideas/{idea_id}/analyse", summary="Run or retry the AI analysis (overlaps + evaluation + suggested v2)")
+def analyse(idea_id: str):
+    return call(s.analyse_idea, idea_id)
+
+
+@router.get("/ai-pending", summary="Ideas saved without an AI evaluation (AI was unavailable)")
+def ai_pending():
+    return call(s.ideas_pending_ai)
+
+
+@router.post("/ideas/{idea_id}/join", summary="Join an existing idea as a contributor instead of submitting a duplicate")
+def join(idea_id: str, body: JoinIn):
+    return call(s.join_existing_idea, idea_id, body.actor, body.note)
 
 
 @router.get("/ideas")

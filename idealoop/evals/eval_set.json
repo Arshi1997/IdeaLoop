@@ -2,10 +2,12 @@
   "name": "IdeaLoop golden set v1",
   "about": "Expected outcomes for the 8 InnovateX sample ideas, written by a human before running the AI. Each idea is one case; a case passes only if every check passes. Graded deterministically from the pipeline's structured output (no LLM grading the LLM).",
   "weights": {
-    "feasibility": 0.25,
-    "impact": 0.35,
+    "business_impact": 0.25,
+    "technical_feasibility": 0.20,
     "cost_effort": 0.15,
-    "strategic_alignment": 0.25
+    "innovation": 0.10,
+    "clarity_completeness": 0.15,
+    "scalability_reusability": 0.15
   },
   "link_relations": ["duplicate", "subset", "complementary"],
   "common_checks": {
