@@ -1,0 +1,19 @@
+﻿.copilot-page { max-width: 900px; margin-inline: auto; border: 1px solid #ebddd1; border-radius: 20px; overflow: hidden; background: white; }
+.copilot-header { display: flex; align-items: center; gap: 14px; padding: clamp(16px, 4vw, 27px); background: linear-gradient(110deg, #fff0df, #fffaf3); }
+.copilot-header h1 { font-size: clamp(22px, 4vw, 30px); letter-spacing: -.035em; }
+.copilot-header p { margin-top: 4px; color: #68594d; font-size: 14px; }
+.copilot-icon { display: grid; flex-shrink: 0; place-items: center; width: 47px; height: 47px; border-radius: 14px; background: #ffe1c4; color: #8e4220; }
+.copilot-history { display: flex; flex-direction: column; gap: 14px; height: clamp(250px, 55vh, 560px); overflow-y: auto; padding: clamp(14px, 4vw, 26px); }
+.copilot-start { margin: auto; text-align: center; }
+.copilot-start h2 { margin-bottom: 14px; font-size: 20px; }
+.copilot-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.copilot-prompts button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #e9d8c9; background: #fff9f3; color: #804223; border-radius: 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.copilot-prompts button:hover { background: #ffecd9; }
+.copilot-message { align-self: flex-start; width: fit-content; max-width: 92%; padding: 12px 14px; border-radius: 12px; background: #f5f3ef; overflow-wrap: anywhere; }
+.copilot-message.user { align-self: flex-end; background: #ffead8; }
+.copilot-message strong { color: #824223; font-size: 12px; }
+.copilot-message p { margin-top: 4px; white-space: pre-wrap; line-height: 1.55; }
+.copilot-thinking { color: #68594d; font-size: 13px; }
+.copilot-compose { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #eee3d9; }
+.copilot-compose input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #e2d5cb; border-radius: 9px; font: inherit; }
+.copilot-compose input:focus-visible { outline: 2px solid #a14b26; outline-offset: 1px; }

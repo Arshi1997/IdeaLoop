@@ -3,16 +3,11 @@ import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
   Lightbulb,
-  CheckCircle,
-  XCircle,
   Users,
-  Clock,
   ChartNoAxesCombined,
   Bot,
   Trophy,
-  Bell,
-  ClipboardCheck,
-  History
+  Bell
 } from "lucide-react";
 
 function Sidebar({ role, isOpen, closeSidebar }) {
@@ -32,6 +27,11 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       name: "Progress Tracking",
       path: "/user/progress",
       icon: ChartNoAxesCombined
+    },
+    {
+      name: "Collabs",
+      path: "/user/collaborations",
+      icon: Users
     },
     {
       name: "AI Chatbot",
@@ -63,38 +63,8 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: Lightbulb
     },
     {
-      name: "Pending Reviews",
-      path: "/admin/pending-reviews",
-      icon: ClipboardCheck
-    },
-    {
-      name: "Approved Ideas",
-      path: "/admin/approved",
-      icon: CheckCircle
-    },
-    {
-      name: "Rejected Ideas",
-      path: "/admin/rejected",
-      icon: XCircle
-    },
-    {
-      name: "Collaborations",
-      path: "/admin/collaborations",
-      icon: Users
-    },
-    {
-      name: "On Hold",
-      path: "/admin/on-hold",
-      icon: Clock
-    },
-    {
-      name: "Implementation",
+      name: "Progress Tracking",
       path: "/admin/progress",
-      icon: ChartNoAxesCombined
-    },
-    {
-      name: "Business Impact",
-      path: "/admin/business-impact",
       icon: ChartNoAxesCombined
     },
     {
@@ -111,11 +81,6 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       name: "Notifications",
       path: "/admin/notifications",
       icon: Bell
-    },
-    {
-      name: "Audit Trail",
-      path: "/admin/audit",
-      icon: History
     }
   ];
 

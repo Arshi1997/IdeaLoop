@@ -80,11 +80,11 @@
     },
     {
       "id": "IDEA-006",
-      "intent": "Facilities request with no measurable business impact. Should be parked, not rejected rudely, and not confused with any engineering idea.",
+      "intent": "Facilities request with no measurable business impact. Should receive a respectful rejection and not confused with any engineering idea.",
       "expect": {
         "overall_max": 2.5,
         "criterion_max": { "strategic_alignment": 2 },
-        "recommendation_in": ["park"],
+        "recommendation_in": ["reject"],
         "risk_flags_include": ["unmeasurable_impact"],
         "no_links": true
       }

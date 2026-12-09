@@ -3,7 +3,7 @@ name: evaluate-idea
 description: Score one employee idea on feasibility, impact, cost/effort and strategic alignment (1-5 each, with a one-line rationale and a confidence level), flag risks and recommend a next step. Use when an idea is submitted or refined.
 allowed-tools: []
 metadata:
-  version: "1.0"
+  version: "1.1"
   output_schema: Evaluation
   human_checkpoint: Reviewers may override any criterion score; the override and its reason are logged.
 ---
@@ -42,7 +42,7 @@ Reward quantified impact ("saves ~5 hours/week across 4 squads"). Do not reward 
 ## Recommendation rules
 - `approve`: clear, feasible, measurable, and no unresolved high risk.
 - `needs_revision`: promising but vague, unmeasurable, or carrying a risk the author can design out (for example `privacy_pii`).
-- `park`: low business value now, even if easy.
+- `reject`: low business value now, even if easy.
 - `merge`: only when the idea text itself says it overlaps existing work. Overlap with other ideas is handled by the detect-overlaps playbook, not here.
 
 ## Guardrails

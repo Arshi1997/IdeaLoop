@@ -1,201 +1,133 @@
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { GitMerge, RefreshCw } from "lucide-react";
+﻿import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { RefreshCw, Users } from "lucide-react";
+import { fetchCollabs, formatApiError, getSessionActor, respondToCollab } from "../../api/idealoopApi";
 
-import toast from "../../components/toast";
-import { useIdeas } from "../../context/IdeaContext";
-import {
-  acceptMerge,
-  fetchDashboard,
-  formatApiError,
-  getSessionActor,
-  rejectMerge,
-} from "../../api/idealoopApi";
+const fields = [["title", "Title", 200], ["description", "Description", 4000], ["expected_impact", "Expected impact", 2000]];
 
-function CollaborationsPage() {
-  const navigate = useNavigate();
-  const { refreshIdeas } = useIdeas();
-  const { actor, uiRole, backendRole } = getSessionActor();
-  const isAdmin = uiRole === "Admin";
-  const prefix = isAdmin ? "/admin" : "/user";
-
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const dash = await fetchDashboard();
-      setData(dash);
-    } catch (err) {
-      setError(formatApiError(err, "Unable to load collaborations."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const handleMergeDecision = async (proposalId, accept) => {
-    setBusy(true);
-    try {
-      if (accept) {
-        const res = await acceptMerge(proposalId, actor, backendRole);
-        toast.success(`Merged into initiative ${res?.initiative?.id || ""}!`);
-      } else {
-        await rejectMerge(proposalId, actor, backendRole);
-        toast.info("Merge proposal rejected.");
-      }
-      await Promise.all([load(), refreshIdeas()]);
-    } catch (err) {
-      toast.error(formatApiError(err, "Unable to decide merge proposal."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+function Draft({ title, draft }) {
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1>Collaborations, Overlaps & Merges</h1>
-          <p>View merged initiatives, duplicate/complementary links, and open merge proposals.</p>
-        </div>
-        <button className="secondary-button" onClick={load} disabled={loading}>
-          <RefreshCw size={16} />
-          Refresh
-        </button>
-      </div>
-
-      {error && <div className="error-message">{error}</div>}
-
-      <section className="content-card">
-        <div className="section-header">
-          <h2>Open Merge Proposals ({data?.open_merge_proposals?.length || 0})</h2>
-        </div>
-
-        {!data?.open_merge_proposals?.length ? (
-          <p className="muted-text">No open merge proposals right now.</p>
-        ) : (
-          data.open_merge_proposals.map((mp) => (
-            <div key={mp.id} className="version-item">
-              <div className="section-header" style={{ marginBottom: "8px" }}>
-                <strong>
-                  Proposal #{mp.id}: {mp.parent_title}
-                </strong>
-                <div className="table-actions">
-                  {(mp.children || []).map((cid) => (
-                    <button
-                      key={cid}
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => navigate(`${prefix}/ideas/${encodeURIComponent(cid)}`)}
-                    >
-                      {cid}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {isAdmin && (
-                <div className="form-actions" style={{ marginTop: "10px", paddingTop: "10px" }}>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={busy}
-                    onClick={() => handleMergeDecision(mp.id, false)}
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy}
-                    onClick={() => handleMergeDecision(mp.id, true)}
-                  >
-                    <GitMerge size={15} />
-                    Accept Merge
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </section>
-
-      <section className="content-card">
-        <div className="section-header">
-          <h2>Merged Initiatives ({data?.clusters?.length || 0})</h2>
-        </div>
-        {!data?.clusters?.length ? (
-          <p className="muted-text">No merged initiatives yet.</p>
-        ) : (
-          data.clusters.map((cluster) => (
-            <div key={cluster.initiative} className="version-item">
-              <div className="section-header" style={{ marginBottom: "6px" }}>
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() =>
-                    navigate(`${prefix}/ideas/${encodeURIComponent(cluster.initiative)}`)
-                  }
-                >
-                  {cluster.initiative}: {cluster.title}
-                </button>
-                <span className="status-badge">{cluster.status}</span>
-              </div>
-              <p>
-                <strong>Child Ideas:</strong> {(cluster.children || []).join(", ")}
-              </p>
-              <p>
-                <strong>Credited Contributors:</strong>{" "}
-                {(cluster.contributors || []).join(", ") || "—"}
-              </p>
-            </div>
-          ))
-        )}
-      </section>
-
-      <section className="content-card">
-        <div className="section-header">
-          <h2>Detected Overlap Links ({data?.overlap_links?.length || 0})</h2>
-        </div>
-        {!data?.overlap_links?.length ? (
-          <p className="muted-text">No overlap links recorded yet.</p>
-        ) : (
-          data.overlap_links.map((link, idx) => (
-            <div key={idx} className="version-item">
-              <div className="section-header" style={{ marginBottom: "6px" }}>
-                <div>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => navigate(`${prefix}/ideas/${encodeURIComponent(link.a)}`)}
-                  >
-                    {link.a}
-                  </button>{" "}
-                  ↔{" "}
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => navigate(`${prefix}/ideas/${encodeURIComponent(link.b)}`)}
-                  >
-                    {link.b}
-                  </button>
-                </div>
-                <span className="status-badge">{link.relation}</span>
-              </div>
-              <p>{link.explanation}</p>
-            </div>
-          ))
-        )}
-      </section>
+    <div className="version-item">
+      <h3>{title}</h3>
+      <strong>{draft.title}</strong>
+      <p style={{ whiteSpace: "pre-wrap" }}>{draft.description}</p>
+      <p>Expected impact: {draft.expected_impact}</p>
     </div>
   );
 }
 
-export default CollaborationsPage;
+function CollaborationCard({ item, actor, onUpdate }) {
+  const recipient = item.recipient === actor;
+  const myChoice = recipient ? item.recipient_choice : item.requester_choice;
+  const otherChoice = recipient ? item.requester_choice : item.recipient_choice;
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function respond(action) {
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await respondToCollab(item.id, {
+        actor, revision: item.revision, action,
+        ...(action === "suggest" && { draft }),
+      });
+      setDraft(null);
+      onUpdate(updated);
+    } catch (err) {
+      setError(formatApiError(err, "Could not update the collaboration."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="content-card">
+      <div className="section-header">
+        <h2>{item.ai_draft.title}</h2>
+        <span className="status-badge">{({ pending: "Awaiting agreement", submitted: "Sent to Admin", declined: "Declined" })[item.status]}</span>
+      </div>
+      <p>{recipient ? `Invited by ${item.requester}` : `Invited ${item.recipient}`} · Matching idea {item.target_id}</p>
+      <Draft title="AI combined draft" draft={item.ai_draft} />
+      {item.custom_draft && <Draft title="Custom combined draft" draft={item.custom_draft} />}
+      {item.idea_id && <Link to={`/user/ideas/${encodeURIComponent(item.idea_id)}`}>View submitted idea</Link>}
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {item.status === "pending" && (
+        <>
+          <p>Choose the AI draft or propose your own combined idea. Both users must choose the same draft before the invited user can send it to Admin.</p>
+          <div className="table-actions">
+            <button type="button" className="secondary-button" aria-pressed={myChoice === "ai"} disabled={busy}
+              onClick={() => respond("ai")}>{myChoice === "ai" ? "AI draft selected" : "Choose AI draft"}</button>
+            {item.custom_draft && <button type="button" className="secondary-button" aria-pressed={myChoice === "custom"}
+              disabled={busy} onClick={() => respond("custom")}>{myChoice === "custom" ? "Custom draft selected" : "Choose custom draft"}</button>}
+            <button type="button" className="secondary-button" disabled={busy}
+              onClick={() => setDraft({ ...(item.custom_draft || item.ai_draft) })}>Propose custom draft</button>
+          </div>
+          {draft && (
+            <form className="idea-form" onSubmit={(event) => { event.preventDefault(); respond("suggest"); }}>
+              {fields.map(([key, label, limit]) => (
+                <label className="field" key={key}>{label}
+                  <textarea required maxLength={limit} rows={key === "title" ? 1 : 4} value={draft[key]}
+                    disabled={busy} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+                </label>
+              ))}
+              <button className="primary-button" disabled={busy} type="submit">Share custom draft</button>
+            </form>
+          )}
+          <div className="form-actions">
+            <p>{otherChoice ? `Other participant chose the ${otherChoice === "ai" ? "AI" : "custom"} draft.` : "Waiting for the other participant to choose."}</p>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => respond("decline")}>Decline</button>
+            {recipient && <button type="button" className="primary-button"
+              disabled={busy || !myChoice || myChoice !== otherChoice}
+              onClick={() => respond("approve")}>Approve and send to Admin</button>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function CollaborationsPage() {
+  const actor = getSessionActor().actor.trim().toLowerCase();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      setItems(await fetchCollabs(actor));
+    } catch (err) {
+      setError(formatApiError(err, "Could not load collaborations."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    fetchCollabs(actor).then((rows) => { if (active) setItems(rows); })
+      .catch((err) => { if (active) setError(formatApiError(err, "Could not load collaborations.")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [actor]);
+
+  return (
+    <div className="tracking-page">
+      <div className="page-header">
+        <div><h1><Users size={23} aria-hidden="true" /> Collabs</h1><p>Review invitations and agree on a combined idea.</p></div>
+        <button type="button" className="secondary-button" onClick={load} disabled={loading}>
+          <RefreshCw size={16} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {loading && <p role="status">Loading collaborations…</p>}
+      {!loading && !error && !items.length && <p className="content-card">No collaboration invitations yet.</p>}
+      {items.map((item) => (
+        <CollaborationCard key={item.id} item={item} actor={actor}
+          onUpdate={(updated) => setItems((previous) => previous.map((entry) => entry.id === updated.id ? updated : entry))} />
+      ))}
+    </div>
+  );
+}

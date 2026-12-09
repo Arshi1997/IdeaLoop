@@ -7,7 +7,6 @@ import CollaborationsPage from "./pages/common/CollaborationsPage";
 import ProgressPage from "./pages/common/ProgressPage";
 import BusinessImpactPage from "./pages/common/BusinessImpactPage";
 import NotificationsPage from "./pages/common/NotificationsPage";
-import AuditTrailPage from "./pages/common/AuditTrailPage";
 import ChatbotPage from "./pages/common/ChatbotPage";
 import Leaderboard from "./pages/common/Leaderboard";
 import OrganizationSettings from "./pages/admin/OrganizationSettings";
@@ -64,15 +63,7 @@ function App() {
           />
           <Route
             path="rejected"
-            element={<Navigate to="/user/needs-revision" replace />}
-          />
-          <Route
-            path="on-hold"
-            element={<MyIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
-          />
-          <Route
-            path="future-scope"
-            element={<Navigate to="/user/on-hold" replace />}
+            element={<MyIdeas title="Rejected Ideas" fixedStatus="Rejected" />}
           />
           <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="progress" element={<ProgressPage />} />
@@ -111,23 +102,13 @@ function App() {
           />
           <Route
             path="rejected"
-            element={<Navigate to="/admin/needs-revision" replace />}
+            element={<Navigate to="/admin/all-ideas?status=Rejected" replace />}
           />
-          <Route
-            path="on-hold"
-            element={<AllIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
-          />
-          <Route
-            path="future-scope"
-            element={<Navigate to="/admin/on-hold" replace />}
-          />
-          <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="progress" element={<ProgressPage />} />
           <Route path="business-impact" element={<BusinessImpactPage />} />
           <Route path="users" element={<OrganizationSettings />} />
           <Route path="leaderboard" element={<Leaderboard role="Admin" />} />
           <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="audit" element={<AuditTrailPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

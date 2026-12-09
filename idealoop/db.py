@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, inspect
 
 from .config import DB_URL
 
@@ -32,6 +32,37 @@ class Idea(Base):
     reviewer = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
     current_version = Column(Integer, default=1)  # the version number of the current accepted revision
+
+
+class ImplementationProgress(Base):
+    __tablename__ = "il_implementation_progress"
+    __table_args__ = (
+        CheckConstraint("percentage BETWEEN 0 AND 100", name="ck_implementation_percentage"),
+        CheckConstraint("stage IN ('Design', 'Development', 'Testing', 'Maintenance', 'Live')",
+                        name="ck_implementation_stage"),
+    )
+    idea_id = Column(String, ForeignKey("il_idea.id"), primary_key=True)
+    stage = Column(String, nullable=False)
+    percentage = Column(Integer, nullable=False)
+    stage_percentages = Column(JSON)
+    workflow_stage = Column(String)
+
+
+class Collaboration(Base):
+    __tablename__ = "il_collaboration"
+    id = Column(Integer, primary_key=True)
+    target_id = Column(String, nullable=False)
+    requester = Column(String, nullable=False)
+    recipient = Column(String, nullable=False)
+    source = Column(JSON, nullable=False)
+    ai_draft = Column(JSON, nullable=False)
+    custom_draft = Column(JSON)
+    requester_choice = Column(String)
+    recipient_choice = Column(String)
+    status = Column(String, nullable=False, default="pending")
+    revision = Column(Integer, nullable=False, default=0)
+    idea_id = Column(String)
+    created_at = Column(DateTime(timezone=True), default=now)
 
 
 class Evaluation(Base):
@@ -166,3 +197,14 @@ class Notification(Base):
 
 def init_db():
     Base.metadata.create_all(engine)
+    # Keep existing undecided ideas in the admin review queue.
+    with engine.begin() as connection:
+        columns = inspect(connection).get_columns(ImplementationProgress.__tablename__)
+        if not any(column["name"] == "stage_percentages" for column in columns):
+            connection.exec_driver_sql("ALTER TABLE il_implementation_progress ADD COLUMN stage_percentages JSON")
+        if not any(column["name"] == "workflow_stage" for column in columns):
+            connection.exec_driver_sql("ALTER TABLE il_implementation_progress ADD COLUMN workflow_stage VARCHAR(30)")
+        connection.execute(Idea.__table__.update().where(Idea.status == "Parked").values(status="Under Review"))
+        connection.execute(Evaluation.__table__.update().where(
+            Evaluation.recommendation == "park"
+        ).values(recommendation="reject"))

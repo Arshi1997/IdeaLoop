@@ -3,7 +3,7 @@
 Uses a throwaway SQLite database, so your real data is never touched.
 
 Run from the folder that contains your package:
-    python -m idealoop.check_duplicate_flow
+    python check-duplicate-flow.py
 
 Needs: pip install httpx   (for FastAPI's TestClient)
 Uses about 6-8 AI calls in total.
@@ -25,9 +25,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 # Name of your routes module (the file with `router = APIRouter(prefix="/api/idealoop")`).
 API_MODULE = "api"
 
-api = importlib.import_module(f"{__package__}.{API_MODULE}")
-from . import config  # noqa: E402
-from .schemas import LINK_RELATIONS  # noqa: E402
+api = importlib.import_module(f"idealoop.{API_MODULE}")
+from idealoop import config  # noqa: E402
+from idealoop.schemas import LINK_RELATIONS  # noqa: E402
 
 app = FastAPI()
 app.include_router(api.router)
@@ -102,21 +102,26 @@ def main():
               "detect-overlaps playbook; the pairs it returned are in the audit trail if it was saved.")
     check("No idea saved while flagged", idea_count() == before, f"ideas: {before} -> {idea_count()}")
 
-    # 3. Join the existing idea instead.
-    r = post(f"/ideas/{existing_id}/join", {"actor": "asha", "note": "I'd add a supplier self-service portal."})
-    check("Join returns 200", r.status_code == 200)
-    detail = client.get(f"{BASE}/ideas/{existing_id}").json()
-    check("Joiner added as contributor", "asha" in (detail["idea"].get("contributors") or []),
-          f"contributors={detail['idea'].get('contributors')}")
-    check("Join note posted as comment", any("self-service" in c["body"] for c in detail["comments"]))
-    check("Join is audited", any(a["action"] == "contributor_joined" for a in detail["audit_trail"]))
-    post(f"/ideas/{existing_id}/join", {"actor": "asha"})
-    detail = client.get(f"{BASE}/ideas/{existing_id}").json()
-    check("Joining twice doesn't duplicate contributor", detail["idea"]["contributors"].count("asha") == 1)
-    check("Join on unknown idea gives 404", client.post(BASE + "/ideas/IDEA-999/join",
-                                                       json={"actor": "asha"}).status_code == 404)
+    # 3. Both users choose a draft before only the recipient can submit it.
+    invite = post(f"/collabs/{existing_id}/invite", {"actor": "asha", "department": "Finance",
+                  "source": {key: DUPLICATE[key] for key in ("title", "description", "expected_impact")}})
+    if check("Collaboration invitation created", invite.status_code == 200):
+        collab = invite.json()
+        path = f"/collabs/{collab['id']}/respond"
+        check("Invite creates no idea", idea_count() == before)
+        for actor in ("asha", "ravi"):
+            collab = post(path, {"actor": actor, "revision": collab["revision"], "action": "ai"}).json()
+        approve = {"revision": collab["revision"], "action": "approve"}
+        challenge = client.post(BASE + path, json={**approve, "actor": "asha"})
+        check("Requester cannot submit the combined idea", challenge.status_code == 403)
+        check("Votes alone create no idea", idea_count() == before)
+        final = post(path, {**approve, "actor": "ravi"})
+        if check("Recipient approves", final.status_code == 200):
+            idea = client.get(f"{BASE}/ideas/{final.json()['idea_id']}").json()["idea"]
+            check("New idea is submitted and credits both users",
+                  idea["status"] == "Submitted" and set(idea["contributors"]) == {"asha", "ravi"})
 
-    # 4. Submit anyway: saved, linked, override audited.
+    # 4. Submit anyway: saved and override audited.
     r = post("/ideas", {**DUPLICATE, "submitter": "asha", "confirm_new": True})
     body = r.json() if r.status_code == 200 else {}
     check("Submit anyway saves the idea", body.get("status") == "submitted", f"status={body.get('status')!r}")
@@ -129,8 +134,6 @@ def main():
               bool(sub) and sub[0]["detail"].get("duplicate_warning_overridden") is True)
         if body.get("ai_status") == "done":
             check("Evaluation ran", bool(body["evaluation"].get("overall")), f"overall={body['evaluation'].get('overall')}")
-            linked = [p["id"] for p in body["overlaps"].get("pairs", [])]
-            check("Linked to the existing idea", existing_id in linked, f"pairs={linked}")
         else:
             print(f"       (AI unavailable this run, idea kept with ai_status=pending: {body.get('ai_error')})")
 

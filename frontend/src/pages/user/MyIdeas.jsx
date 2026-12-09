@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
@@ -11,7 +12,8 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
   const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") || "All";
   const [sort, setSort] = useState("default");
   const [scope, setScope] = useState("mine");
 
@@ -99,7 +101,7 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
             <select
               aria-label="Filter by status"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => setParams(e.target.value === "All" ? {} : { status: e.target.value })}
             >
               <option value="All">All Status</option>
               <option value="Submitted">Submitted</option>
@@ -108,7 +110,7 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
               <option value="Approved">Approved</option>
               <option value="In Progress">In Progress</option>
               <option value="Delivered">Delivered</option>
-              <option value="Parked">Parked (On Hold)</option>
+              <option value="Rejected">Rejected</option>
               <option value="Merged">Merged</option>
               <option value="Draft">Draft</option>
             </select>

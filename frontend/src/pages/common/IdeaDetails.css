@@ -285,12 +285,6 @@
   color: #dc2626;
 }
 
-.decision-button.hold {
-  background: #ffffff;
-  border-color: #64748b;
-  color: #475569;
-}
-
 .decision-button.revision {
   background: #ffffff;
   border-color: #d97706;
@@ -345,7 +339,7 @@
   margin-bottom: 20px;
 }
 
-.status-badge.on-hold {
+.status-badge.rejected {
   background: #fef3c7;
   color: #92400e;
 }

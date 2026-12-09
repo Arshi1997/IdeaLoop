@@ -1,17 +1,20 @@
 """IdeaLoop REST API. Mounted in main.py under /api/idealoop (see /docs).
 
-Auth is mocked: each write names its `actor` and `role` (employee | reviewer | committee | owner).
+Auth is mocked: each write names its `actor` and `role` (employee | committee | owner).
 """
-from typing import Literal, Optional
+import re
+from decimal import Decimal
+from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+from pydantic import BaseModel, Field
 
-from . import services as s
-from .agent import PLAYBOOKS
+from . import collabs, services as s
+from .agent import PLAYBOOKS, run_playbook
 from .db import Notification, init_db
+from .schemas import CombinedIdea, FormSuggestions
 
-Role = Literal["employee", "reviewer", "committee", "owner"]
+Role = Literal["employee", "committee", "owner"]
 router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
 init_db()
 
@@ -41,13 +44,55 @@ class IdeaIn(BaseModel):
     description: str
     expected_impact: str | None = None
     submitter: str
+    estimated_cost_inr: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     run_ai: bool = True
     confirm_new: bool = False   # true when the user clicks "Submit anyway" after a duplicate warning
 
 
-class JoinIn(BaseModel):
-    actor: str
-    note: str = ""              # optional: what the user would add to the existing idea
+class FormSuggestionsIn(BaseModel):
+    fields: dict[str, str] = Field(max_length=12)
+
+
+FORM_LIMITS = {
+    "title": 120, "department": 30, "category": 40, "problem": 1200, "solution": 1200,
+    "impact": 1000, "techStack": 200, "cost": 60, "effort": 5, "timeline": 5,
+    "futureScope": 1000, "risks": 1000,
+}
+FORM_OPTIONS = {
+    "department": ["QA", "Dev", "Development", "DevOps", "DBA", "PMO", "Finance", "HR", "Admin", "Other"],
+    "category": ["Automation", "Artificial Intelligence", "Process Improvement", "Cost Optimization", "Security", "Other"],
+}
+
+
+@router.post("/idea-form/suggestions", response_model=FormSuggestions,
+             summary="Generate editable values for blank idea form fields")
+def suggest_form_fields(body: FormSuggestionsIn):
+    filled = {key: body.fields.get(key, "").strip()[:limit]
+              for key, limit in FORM_LIMITS.items() if body.fields.get(key, "").strip()}
+    missing = FORM_LIMITS.keys() - filled.keys()
+    if not missing or not any(filled.get(key) for key in ("title", "problem", "solution")):
+        return {"suggestions": []}
+    try:
+        result, _ = run_playbook("suggest-idea-fields", {
+            "filled": filled, "missing": sorted(missing),
+            "options": FORM_OPTIONS, "limits": FORM_LIMITS,
+        })
+    except Exception as exc:
+        raise HTTPException(502, "AI suggestions are temporarily unavailable. Try again shortly.") from exc
+
+    suggestions = {}
+    for entry in result.suggestions:
+        key, value = entry.field, entry.value.strip()
+        if key not in missing or not value or len(value) > FORM_LIMITS[key]:
+            continue
+        if key in FORM_OPTIONS and value not in FORM_OPTIONS[key]:
+            continue
+        if key in {"effort", "timeline"} and (not value.isascii() or not value.isdecimal() or int(value) < 1):
+            continue
+        if key == "cost" and not re.fullmatch(r"[0-9]+(?:[.][0-9]{1,2})?", value):
+            continue
+        suggestions.setdefault(key, value)
+    return {"suggestions": [{"field": key, "value": value} for key, value in suggestions.items()]}
 
 
 class RevisionIn(BaseModel):
@@ -73,10 +118,6 @@ class CommentIn(Actor):
     reply_to: Optional[int] = None
 
 
-class AssignIn(Actor):
-    reviewer: str
-
-
 class StartIn(Actor):
     owner: str
 
@@ -99,13 +140,15 @@ class VersionDecisionIn(Actor):
 @router.post("/ideas", summary="Submit an idea: duplicate check first, then save + evaluate",
              description="Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
                          "already exists. Resend with confirm_new=true to submit anyway, or call "
-                         "/ideas/{id}/join to join the existing idea. Otherwise returns status 'submitted'.")
+                         "/collabs/{id}/invite to invite its submitter. Otherwise returns status 'submitted'.")
 def submit(body: IdeaIn):
-    return call(s.submit_idea, body.model_dump(exclude={"submitter", "run_ai", "confirm_new"}),
-                body.submitter, body.run_ai, confirm_new=body.confirm_new)
+    data = body.model_dump(exclude={"submitter", "run_ai", "confirm_new", "estimated_cost_inr"})
+    if body.estimated_cost_inr is not None:
+        data["description"] += f"\n\nEstimated Cost: INR {body.estimated_cost_inr:.2f}"
+    return call(s.submit_idea, data, body.submitter, body.run_ai, confirm_new=body.confirm_new)
 
 
-@router.post("/ideas/{idea_id}/analyse", summary="Run or retry the AI analysis (overlaps + evaluation + suggested v2)")
+@router.post("/ideas/{idea_id}/analyse", summary="Run or retry the AI evaluation")
 def analyse(idea_id: str):
     return call(s.analyse_idea, idea_id)
 
@@ -113,11 +156,6 @@ def analyse(idea_id: str):
 @router.get("/ai-pending", summary="Ideas saved without an AI evaluation (AI was unavailable)")
 def ai_pending():
     return call(s.ideas_pending_ai)
-
-
-@router.post("/ideas/{idea_id}/join", summary="Join an existing idea as a contributor instead of submitting a duplicate")
-def join(idea_id: str, body: JoinIn):
-    return call(s.join_existing_idea, idea_id, body.actor, body.note)
 
 
 @router.get("/ideas")
@@ -136,13 +174,13 @@ def get_idea(idea_id: str):
 
 
 @router.get("/similar", summary="Live 'similar ideas exist' check while typing (no LLM)")
-def similar(text: str):
-    hits = call(s.similar_while_typing, text)
+def similar(text: str, submitter: str):
+    hits = call(s.similar_while_typing, text, submitter)
     return {"message": f"{len(hits)} similar idea(s) exist" if hits else "No similar ideas", "matches": hits}
 
 
 # ---------- AI playbooks
-@router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea + improve-idea")
+@router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea")
 def evaluate(idea_id: str):
     return call(lambda db: s.evaluation_view(s.evaluate_and_save(db, idea_id, "manual", "ai")))
 
@@ -156,7 +194,7 @@ def overlaps(idea_id: str):
 def refine(idea_id: str, body: RevisionIn):
     return call(s.refine_idea, idea_id, body.model_dump(exclude={"author"}), body.author)
 
-@router.get("/ideas/{idea_id}/versions", summary="Full history of an idea, including all AI, Employee, reviewer version ")
+@router.get("/ideas/{idea_id}/versions", summary="Accepted version history")
 def versions(idea_id: str):
     return call(s.list_versions, idea_id)
 
@@ -164,9 +202,9 @@ def versions(idea_id: str):
 def version(idea_id: str, version: int):
     return call(s.get_version, idea_id, version)
 
-@router.post("/ideas/{idea_id}/improve", summary="Ask the AI for an improved version ")
-def improve(idea_id: str):
-    return call(s.improve_and_save, idea_id, "ai")
+@router.post("/ideas/{idea_id}/improve", summary="Preview an AI improvement")
+def improve(idea_id: str, body: Actor):
+    return call(s.improve_and_save, idea_id, body.actor, body.role)
 
 @router.post("/ideas/{idea_id}/versions/{version}/accept", summary="make a proposed version the current version, then rescore")
 def accept_version(idea_id: str, version: int, body: VersionDecisionIn):
@@ -197,11 +235,6 @@ def reject_merge(proposal_id: int, body: Actor):
     return call(s.decide_merge, proposal_id, False, body.actor, body.role)
 
 
-@router.post("/ideas/{idea_id}/assign-reviewer")
-def assign(idea_id: str, body: AssignIn):
-    return call(s.assign_reviewer, idea_id, body.reviewer, body.actor, body.role)
-
-
 @router.post("/ideas/{idea_id}/transition", summary="Move status (state machine enforced)")
 def move(idea_id: str, body: TransitionIn):
     return call(s.transition, idea_id, body.to, body.actor, body.role, body.reason)
@@ -212,7 +245,51 @@ def comment(idea_id: str, body: CommentIn):
     return call(s.add_comment, idea_id, body.actor, body.role, body.body, body.reply_to)
 
 
+class CollaborationSource(CombinedIdea):
+    description: str = Field(min_length=1, max_length=6500)
+
+
+class CollaborationInvite(Actor):
+    source: CollaborationSource
+    department: str | None = None
+
+
+class CollaborationResponse(Actor):
+    revision: int
+    action: Literal["ai", "custom", "suggest", "approve", "decline"]
+    draft: CombinedIdea | None = None
+
+
+@router.get("/collabs")
+def list_collabs(actor: str):
+    return call(collabs.list_collabs, actor)
+
+
+@router.post("/collabs/{target_id}/invite")
+def invite_collab(target_id: str, body: CollaborationInvite):
+    return call(collabs.invite, target_id, body.actor, {**body.source.model_dump(), "department": body.department})
+
+
+@router.post("/collabs/{collab_id}/respond")
+def respond_collab(collab_id: int, body: CollaborationResponse, background_tasks: BackgroundTasks):
+    result = call(collabs.respond, collab_id, body.actor, body.revision, body.action,
+                  body.draft.model_dump() if body.draft else None)
+    if result["idea_id"]:
+        background_tasks.add_task(call, s.analyse_idea, result["idea_id"])
+    return result
+
+
 # ---------- execution
+class ImplementationProgressIn(Actor):
+    stage: Literal["Design", "Development", "Testing", "Deployment", "Maintenance", "Live"]
+    stage_percentages: dict[str, Annotated[int, Field(strict=True, ge=0, le=100)]] | None = None
+
+
+@router.put("/ideas/{idea_id}/progress")
+def update_progress(idea_id: str, body: ImplementationProgressIn):
+    return call(s.save_implementation_progress, idea_id, body.actor, body.stage, body.stage_percentages)
+
+
 @router.post("/ideas/{idea_id}/start", summary="Approved -> In Progress; runs plan-execution")
 def start(idea_id: str, body: StartIn):
     return call(s.start_execution, idea_id, body.owner, body.actor, body.role)
@@ -240,9 +317,13 @@ def get_dashboard():
 
 
 @router.get("/notifications", summary="Mock Slack/Teams messages")
-def notifications(limit: int = 50):
-    return call(lambda db: [{"channel": n.channel, "idea_id": n.idea_id, "message": n.message, "at": n.created_at}
-                            for n in db.query(Notification).order_by(Notification.id.desc()).limit(limit)])
+def notifications(limit: int = 50, actor: str = ""):
+    def recent(db):
+        events = collabs.notifications(db, actor)
+        events.extend({"channel": row.channel, "idea_id": row.idea_id, "message": row.message, "at": row.created_at}
+                      for row in db.query(Notification).order_by(Notification.id.desc()).limit(limit))
+        return sorted(events, key=lambda event: event["at"].timestamp(), reverse=True)[:limit]
+    return call(recent)
 
 
 @router.get("/playbooks", summary="The playbook behind each AI function")
@@ -261,11 +342,6 @@ def playbook(name: str):
 
 class ChatIn(BaseModel):
     message: str
-
-
-@router.get("/audit", summary="Recent audit trail across all ideas")
-def audit_trail(limit: int = 100):
-    return call(s.list_audit_events, limit)
 
 
 @router.post("/chat", summary="Chat with the IdeaLoop AI copilot")

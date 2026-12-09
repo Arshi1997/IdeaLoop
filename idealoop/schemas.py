@@ -11,7 +11,7 @@ RiskFlag = Literal[
     "privacy_pii", "security", "vague_scope", "unmeasurable_impact",
     "low_strategic_fit", "technical_complexity", "adoption_risk", "cost_overrun",
 ]
-Recommendation = Literal["approve", "needs_revision", "park", "merge"]
+Recommendation = Literal["approve", "needs_revision", "reject", "merge"]
 Relation = Literal["duplicate", "subset", "complementary", "related_distinct", "unrelated"]
 LINK_RELATIONS = {"duplicate", "subset", "complementary"}
 CRITERIA = ["business_impact", "technical_feasibility", "cost_effort", "strategic_alignment", "innovation", "clarity_completeness", "scalability_reusability"]
@@ -35,6 +35,16 @@ class Evaluation(BaseModel):
     risk_flags: List[RiskFlag] = Field(default_factory=list)
     recommendation: Recommendation
     
+class FormSuggestion(BaseModel):
+    field: Literal["title", "department", "category", "problem", "solution", "impact",
+                   "techStack", "cost", "effort", "timeline", "futureScope", "risks"]
+    value: str
+
+
+class FormSuggestions(BaseModel):
+    suggestions: list[FormSuggestion]
+
+
 # detect-overlaps
 class PairJudgement(BaseModel):
     id: str
@@ -90,7 +100,7 @@ class DiscussionSummary(BaseModel):
     open_questions: List[str]
     concerns: List[str]
     overrides_note: str
-    suggested_decision: Literal["approve", "needs_revision", "park"]
+    suggested_decision: Literal["approve", "needs_revision", "reject"]
     decision_rationale: str
 
 
@@ -115,4 +125,10 @@ class ExecutionPlan(BaseModel):
     first_status_update: str
 
 
-SCHEMAS = {c.__name__: c for c in (Evaluation, OverlapReport, Suggestions, DiscussionSummary, ExecutionPlan)}
+class CombinedIdea(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=4000)
+    expected_impact: str = Field(min_length=1, max_length=2000)
+
+
+SCHEMAS = {c.__name__: c for c in (Evaluation, FormSuggestions, CombinedIdea, OverlapReport, Suggestions, DiscussionSummary, ExecutionPlan)}

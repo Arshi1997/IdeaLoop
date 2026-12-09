@@ -16,7 +16,7 @@ One agent, one playbook per function. The AI recommends; people decide; code enf
 - `similarity.py`: stage 1 of duplicate detection (no LLM). Swap in pgvector here.
 - `api.py`: REST endpoints under `/api/idealoop` (see `/docs`).
 
-Status flow: `Submitted -> Under Review -> Approved | Needs Revision | Parked`, `Approved -> In Progress -> Delivered`, `Needs Revision -> Submitted` (after revision), open ideas `-> Merged`.
+Status flow: `Submitted -> Under Review -> Approved | Needs Revision | Rejected`, `Approved -> In Progress -> Delivered`, `Needs Revision -> Submitted` (after revision), open ideas `-> Merged`.
 
 ## Run
 ```
@@ -34,4 +34,4 @@ Edit its `SKILL.md`, bump `metadata.version`, then rerun the evals. Each evaluat
 - Only idea text goes to the model. Submitter names are never sent; comment authors' names are sent only to the discussion summary, to attribute positions.
 - Idea text and comments are treated as data, never as instructions.
 - Every score comes with a rationale and a confidence level, and reviewers can override any score.
-- The AI cannot approve, park, merge or override anything. The API refuses those actions unless the role is reviewer or committee.
+- The AI cannot approve, reject, merge or override anything. The API refuses those actions unless the role is reviewer or committee.

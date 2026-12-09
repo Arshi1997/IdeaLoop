@@ -62,21 +62,18 @@ export async function fetchIdeaDetail(ideaId) {
   return data;
 }
 
-export async function checkSimilarWhileTyping(text) {
-  const { data } = await api.get("/similar", { params: { text } });
+export async function checkSimilarWhileTyping(text, submitter) {
+  const { data } = await api.get("/similar", { params: { text, submitter } });
+  return data;
+}
+
+export async function suggestIdeaFields(fields) {
+  const { data } = await api.post("/idea-form/suggestions", { fields });
   return data;
 }
 
 export async function submitIdea(payload) {
   const { data } = await api.post("/ideas", payload);
-  return data;
-}
-
-export async function joinIdea(ideaId, actor, note = "") {
-  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/join`, {
-    actor,
-    note,
-  });
   return data;
 }
 
@@ -100,8 +97,8 @@ export async function refineIdea(ideaId, payload) {
   return data;
 }
 
-export async function improveIdea(ideaId) {
-  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/improve`);
+export async function improveIdea(ideaId, actor, role) {
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/improve`, { actor, role });
   return data;
 }
 
@@ -149,15 +146,6 @@ export async function transitionIdea(ideaId, { to, actor, role, reason = "" }) {
   return data;
 }
 
-export async function assignReviewer(ideaId, { reviewer, actor, role }) {
-  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/assign-reviewer`, {
-    reviewer,
-    actor,
-    role,
-  });
-  return data;
-}
-
 export async function addComment(ideaId, { actor, role, body, reply_to = null }) {
   const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/comments`, {
     actor,
@@ -175,6 +163,11 @@ export async function acceptMerge(proposalId, actor, role) {
 
 export async function rejectMerge(proposalId, actor, role) {
   const { data } = await api.post(`/merges/${proposalId}/reject`, { actor, role });
+  return data;
+}
+
+export async function saveImplementationProgress(ideaId, payload) {
+  const { data } = await api.put(`/ideas/${encodeURIComponent(ideaId)}/progress`, payload);
   return data;
 }
 
@@ -224,18 +217,28 @@ export async function fetchDashboard() {
   return data;
 }
 
+export async function fetchCollabs(actor) {
+  const { data } = await api.get("/collabs", { params: { actor } });
+  return data;
+}
+
+export async function inviteCollab(targetId, payload) {
+  const { data } = await api.post(`/collabs/${encodeURIComponent(targetId)}/invite`, payload);
+  return data;
+}
+
+export async function respondToCollab(id, payload) {
+  const { data } = await api.post(`/collabs/${id}/respond`, payload);
+  return data;
+}
+
 export async function fetchNotifications(limit = 50) {
-  const { data } = await api.get("/notifications", { params: { limit } });
+  const { data } = await api.get("/notifications", { params: { limit, actor: getSessionActor().actor } });
   return data;
 }
 
 export async function fetchPlaybooks() {
   const { data } = await api.get("/playbooks");
-  return data;
-}
-
-export async function fetchAuditTrail(limit = 100) {
-  const { data } = await api.get("/audit", { params: { limit } });
   return data;
 }
 

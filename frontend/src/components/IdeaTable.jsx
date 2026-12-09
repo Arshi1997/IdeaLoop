@@ -7,11 +7,22 @@ import { useIdeas } from "../context/IdeaContext";
 import { formatApiError } from "../api/idealoopApi";
 import DeleteConfirmation from "./DeleteConfirmation";
 
-function IdeaTable({ ideas, showUser = false, onView }) {
+const columns = [
+  ["id", "Idea ID"],
+  ["title", "Idea Title"],
+  ["author", "Submitted By"],
+  ["version", "Version"],
+  ["score", "Score"],
+  ["status", "Status"],
+  ["progress", "Progress"],
+];
+
+function IdeaTable({ ideas, showUser = false, onView, renderProgress, renderActions }) {
   const navigate = useNavigate();
   const { deleteIdea, canDeleteIdea, canEditIdea } = useIdeas();
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const visibleColumns = columns.filter(([key]) => showUser || key !== "author");
 
   const role = sessionStorage.getItem("role")?.toLowerCase() || "user";
 
@@ -53,14 +64,11 @@ function IdeaTable({ ideas, showUser = false, onView }) {
         <table className="idea-table">
           <thead>
             <tr>
-              <th>Idea ID</th>
-              <th>Idea Title</th>
-              {showUser && <th>Submitted By</th>}
-              <th>Version</th>
-              <th>AI Score</th>
-              <th>Effective Score</th>
-              <th>Status</th>
-              <th>Progress</th>
+              {visibleColumns.map(([key, label]) => (
+                <th key={key} scope="col">
+                  {label}
+                </th>
+              ))}
               <th>Actions</th>
             </tr>
           </thead>
@@ -68,14 +76,13 @@ function IdeaTable({ ideas, showUser = false, onView }) {
           <tbody>
             {ideas.length === 0 && (
               <tr>
-                <td colSpan={showUser ? 9 : 8} className="empty-state">
+                <td colSpan={visibleColumns.length + 1} className="empty-state">
                   No ideas found.
                 </td>
               </tr>
             )}
 
             {ideas.map((idea) => {
-              const effective = idea.effectiveScore ?? idea.overall ?? null;
               const aiScore = idea.score ?? idea.ai_overall ?? null;
 
               return (
@@ -86,11 +93,6 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                   <td>V{idea.current_version ?? idea.version ?? 1}</td>
                   <td>{aiScore !== null ? `${aiScore} / 5` : "Pending"}</td>
                   <td>
-                    {effective !== null
-                      ? `${effective} / 5${idea.has_override ? " *" : ""}`
-                      : "Pending"}
-                  </td>
-                  <td>
                     <span
                       className={`status-badge ${(idea.status || "submitted")
                         .toLowerCase()
@@ -100,13 +102,15 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                     </span>
                   </td>
                   <td>
+                    {renderProgress?.(idea) ?? <>
                     <div className="table-progress">
                       <div
                         className="progress-fill"
                         style={{ width: `${idea.progress ?? 0}%` }}
                       />
                     </div>
-                    <small>{idea.progress ?? 0}%</small>
+                    <small>{idea.progress ?? 0}%{idea.progress_stage && ` ? ${idea.progress_stage}`}</small>
+                    </>}
                   </td>
                   <td>
                     <div className="table-actions">
@@ -125,6 +129,7 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                         {idea.isDraft ? "View Draft" : "View"}
                       </button>
 
+                      {renderActions?.(idea)}
                       {canDeleteIdea(idea) && (
                         <button
                           type="button"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Sparkles, Users } from "lucide-react";
 
@@ -7,8 +7,9 @@ import {
   checkSimilarWhileTyping,
   formatApiError,
   getSessionActor,
-  joinIdea,
+  inviteCollab,
   submitIdea,
+  suggestIdeaFields,
 } from "../../api/idealoopApi";
 import toast from "../../components/toast";
 
@@ -27,6 +28,9 @@ const EMPTY_FORM = {
   risks: "",
 };
 
+const ideaFields = Object.keys(EMPTY_FORM);
+const rupeeAmount = /^[0-9]+(?:[.][0-9]{1,2})?$/;
+
 function buildDescription(form) {
   const parts = [];
   if (form.problem?.trim()) {
@@ -38,7 +42,6 @@ function buildDescription(form) {
   const meta = [
     form.category?.trim() && `Category: ${form.category.trim()}`,
     form.techStack?.trim() && `Tech Stack: ${form.techStack.trim()}`,
-    form.cost?.trim() && `Estimated Cost: ${form.cost.trim()}`,
     form.effort?.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
     form.timeline?.trim() && `Timeline: ${form.timeline.trim()} days`,
   ].filter(Boolean);
@@ -65,7 +68,9 @@ function NewIdea() {
   const [submitting, setSubmitting] = useState(false);
   const [similarHints, setSimilarHints] = useState([]);
   const [duplicateState, setDuplicateState] = useState(null);
-  const [joinNote, setJoinNote] = useState("");
+  const [suggestionMessage, setSuggestionMessage] = useState("");
+  const [suggesting, setSuggesting] = useState(false);
+  const formRevision = useRef(0);
 
   const [form, setForm] = useState(() => {
     if (draftId) {
@@ -83,26 +88,73 @@ function NewIdea() {
       .join(" ")
       .trim();
 
-    if (queryText.length < 12) {
-      setSimilarHints([]);
-      return undefined;
-    }
+    if (queryText.length < 12) return undefined;
+
+    let active = true;
 
     const timer = setTimeout(async () => {
       try {
-        const res = await checkSimilarWhileTyping(queryText);
-        setSimilarHints(res?.matches || []);
+        const res = await checkSimilarWhileTyping(queryText, getSessionActor().actor);
+        if (active) setSimilarHints(res?.matches || []);
       } catch {
         // Ignore background hint errors
       }
     }, 450);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [form.title, form.problem, form.solution]);
 
+  const hasContext = [form.title, form.problem, form.solution].some((value) => value.trim());
+  const hasBlankFields = ideaFields.some((key) => !form[key].trim());
+
+  const loadSuggestions = async () => {
+    const revision = formRevision.current;
+    const fields = Object.fromEntries(ideaFields.map((key) => [key, form[key].trim()]));
+    setSuggesting(true);
+    setSuggestionMessage("");
+    try {
+      const { suggestions } = await suggestIdeaFields(fields);
+      if (revision !== formRevision.current) {
+        setSuggestionMessage("The form changed while AI was working. Request suggestions again for the latest details.");
+        return;
+      }
+
+      const updates = Object.fromEntries(suggestions
+        .filter(({ field, value }) => ideaFields.includes(field) && !fields[field] && typeof value === "string" && value.trim())
+        .map(({ field, value }) => [field, value.trim()]));
+      const count = Object.keys(updates).length;
+      if (!count) {
+        setSuggestionMessage("Add more detail to help AI fill the remaining fields.");
+        return;
+      }
+
+      setForm((previous) => ({
+        ...previous,
+        ...Object.fromEntries(Object.entries(updates).filter(([field]) => !previous[field].trim())),
+      }));
+      setError("");
+      setDuplicateState(null);
+      setSuggestionMessage(`AI filled ${count} ${count === 1 ? "field" : "fields"}. Review and edit the suggested values before submitting.`);
+    } catch (err) {
+      if (revision === formRevision.current) {
+        setSuggestionMessage(err.response?.status === 404
+          ? "The running backend is missing the AI suggestions endpoint. Restart the updated IdeaLoop backend and try again."
+          : formatApiError(err, "Could not load AI suggestions."));
+      }
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   const handleChange = (event) => {
+    formRevision.current += 1;
+    setSuggestionMessage("");
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value }));
+    if (["title", "problem", "solution"].includes(name)) setSimilarHints([]);
     setError("");
     setDuplicateState(null);
   };
@@ -170,6 +222,11 @@ function NewIdea() {
       return;
     }
 
+    if (!rupeeAmount.test(form.cost.trim())) {
+      setError("Enter the estimated cost in rupees using digits and up to two decimal places.");
+      return;
+    }
+
     const invalidQuantity = ["effort", "timeline"].find((key) =>
       !Number.isInteger(Number(form[key])) || Number(form[key]) < 1 || Number(form[key]) > 99999
     );
@@ -196,6 +253,7 @@ function NewIdea() {
         department: form.department.trim(),
         description: buildDescription(form),
         expected_impact: form.impact.trim(),
+        estimated_cost_inr: form.cost.trim(),
         submitter: actor,
         run_ai: true,
         confirm_new: confirmNew,
@@ -230,19 +288,19 @@ function NewIdea() {
     }
   };
 
-  const handleJoinExisting = async (targetIdeaId) => {
+  const handleInvite = async (targetIdeaId) => {
     const { actor } = getSessionActor();
     setSubmitting(true);
     try {
-      await joinIdea(targetIdeaId, actor, joinNote);
-      if (draftId) {
-        removeDraft(draftId);
-      }
-      await refreshIdeas();
-      toast.success(`Joined ${targetIdeaId} as a contributor!`);
-      navigate(`/user/ideas/${encodeURIComponent(targetIdeaId)}`);
+      await inviteCollab(targetIdeaId, {
+        actor,
+        department: form.department.trim(),
+        source: { title: form.title.trim(), description: `${buildDescription(form)}\n\nEstimated Cost: INR ${form.cost.trim()}`, expected_impact: form.impact.trim() },
+      });
+      toast.success("Collaboration invite sent.");
+      navigate("/user/collaborations");
     } catch (err) {
-      const msg = formatApiError(err, "Failed to join existing idea.");
+      const msg = formatApiError(err, "Could not invite the other user.");
       setError(msg);
       toast.error(msg);
     } finally {
@@ -259,7 +317,7 @@ function NewIdea() {
     <div>
       <div className="page-header">
         <div>
-          <h1>{draftId ? "Edit Draft Idea" : "Submit New Idea"}</h1>
+          <h1>{draftId ? "Edit Idea" : "Submit New Idea"}</h1>
           <p>
             Share your innovation with the organization. IdeaLoop checks for duplicates
             and scores your idea automatically.
@@ -283,7 +341,7 @@ function NewIdea() {
           <div className="similar-hint-box">
             <div className="hint-header">
               <Sparkles size={16} />
-              <strong>{similarHints.length} similar idea(s) already exist:</strong>
+              <strong>{similarHints.length} similar pending idea(s) from other users:</strong>
             </div>
             <ul>
               {similarHints.map((hit) => (
@@ -312,16 +370,6 @@ function NewIdea() {
             </div>
             <p>{duplicateState.message}</p>
 
-            <div className="field" style={{ marginTop: "12px", marginBottom: "12px" }}>
-              <label htmlFor="joinNote">Optional note if joining an existing idea</label>
-              <input
-                id="joinNote"
-                value={joinNote}
-                onChange={(e) => setJoinNote(e.target.value)}
-                placeholder="Describe what you would contribute to the existing idea..."
-              />
-            </div>
-
             <div className="duplicate-match-list">
               {(duplicateState.matches || []).map((m) => (
                 <div key={m.id} className="duplicate-match-card">
@@ -349,10 +397,10 @@ function NewIdea() {
                       type="button"
                       className="primary-button"
                       disabled={submitting}
-                      onClick={() => handleJoinExisting(m.id)}
+                      onClick={() => handleInvite(m.id)}
                     >
                       <Users size={15} />
-                      Join Existing Idea
+                      Invite to Collab
                     </button>
                   </div>
                 </div>
@@ -379,6 +427,20 @@ function NewIdea() {
             </div>
           </div>
         )}
+
+        <section className="similar-hint-box">
+          <div className="section-header">
+            <div>
+              <h3>AI form suggestions</h3>
+              <p className="muted-text">Add a title, problem, or solution. AI can fill blank fields for you to review and edit.</p>
+            </div>
+            <button type="button" className="secondary-button" onClick={loadSuggestions}
+              disabled={!hasContext || !hasBlankFields || suggesting || submitting}>
+              <Sparkles size={16} /> {suggesting ? "Getting suggestions..." : "Fill empty fields with AI"}
+            </button>
+          </div>
+          {suggestionMessage && <p role="status">{suggestionMessage}</p>}
+        </section>
 
         <div className="form-grid">
           <div className="field full-width">
@@ -497,13 +559,14 @@ function NewIdea() {
           </div>
 
           <div className="field">
-            <label htmlFor="cost">Estimated Cost *</label>
+            <label htmlFor="cost">Estimated Cost (₹) *</label>
             <input
               id="cost"
+              inputMode="decimal"
               name="cost"
               value={form.cost}
               onChange={handleChange}
-              placeholder="Example: $5,000"
+              placeholder="Example: 5000.00"
               maxLength={60}
               required
             />

@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import {
-  Bookmark,
   CheckCircle,
   Clock,
   FileText,
@@ -16,7 +15,6 @@ const statuses = [
   { label: "Approved", color: "#16a34a", icon: CheckCircle },
   { label: "Rejected", color: "#dc2626", icon: XCircle },
   { label: "Needs Revision", color: "#ea580c", icon: Pencil },
-  { label: "Parked", color: "#2563eb", icon: Bookmark },
   { label: "In Progress", color: "#7c3aed", icon: Users },
   { label: "Delivered", color: "#15803d", icon: CheckCircle },
   { label: "Merged", color: "#6d28d9", icon: Users }

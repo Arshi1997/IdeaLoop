@@ -29,7 +29,7 @@ const sampleIdeas = [
     department: "DevOps",
     version: "1.0",
     score: 82,
-    status: "On Hold",
+    status: "Under Review",
     progress: 0
   },
   {
@@ -121,9 +121,7 @@ const updatedIdeas = sampleIdeas.map((idea, index) => {
   return {
     ...idea,
 
-    status: idea.status === "On Hold"
-      ? "On Hold"
-      : idea.status,
+    status: idea.status,
 
     problem: idea.problem || "",
     solution: idea.solution || "",

@@ -59,6 +59,9 @@ function NotificationsPage() {
                 <div className="hint-header">
                   <Bell size={15} />
                   <span className="status-badge">{n.channel}</span>
+                  {n.collab_id && (
+                    <button type="button" className="link-button" onClick={() => navigate("/user/collaborations")}>Open Collabs</button>
+                  )}
                   {n.idea_id && (
                     <button
                       type="button"
