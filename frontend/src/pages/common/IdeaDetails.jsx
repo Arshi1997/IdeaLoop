@@ -9,6 +9,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  BadgeCheck,
 } from "lucide-react";
 
 import toast from "../../components/toast";
@@ -45,6 +46,40 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
 }
 
+function parseIdeaDescription(description = "") {
+  const read = (label) =>
+    description.match(new RegExp(`(?:^|\\n)${label}:\\s*([^\\n]+)`, "i"))?.[1]?.trim() || "";
+  const meta = description.match(/Category:\s*([^|\n]+).*?Tech Stack:\s*([^|\n]+).*?Estimated Effort:\s*([^|\n]+).*?Timeline:\s*([^|\n]+)/i);
+  const section = (label) =>
+    description.match(new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n\\n[A-Z][^:\\n]+:|$)`, "i"))?.[1]?.trim() || "";
+  return {
+    category: meta?.[1]?.trim() || read("Category"),
+    techStack: meta?.[2]?.trim() || read("Tech Stack"),
+    effort: meta?.[3]?.replace(/\D/g, "") || read("Estimated Effort").replace(/\D/g, ""),
+    timeline: meta?.[4]?.replace(/\D/g, "") || read("Timeline").replace(/\D/g, ""),
+    problem: section("Problem Statement"),
+    solution: section("Proposed Solution"),
+    futureScope: section("Future Scope"),
+    risks: section("Risks & Dependencies"),
+  };
+}
+
+function buildRevisionDescription(form) {
+  const sections = [];
+  if (form.problem.trim()) sections.push(`Problem Statement:\n${form.problem.trim()}`);
+  if (form.solution.trim()) sections.push(`Proposed Solution:\n${form.solution.trim()}`);
+  const meta = [
+    form.category.trim() && `Category: ${form.category.trim()}`,
+    form.techStack.trim() && `Tech Stack: ${form.techStack.trim()}`,
+    form.effort.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
+    form.timeline.trim() && `Timeline: ${form.timeline.trim()} days`,
+  ].filter(Boolean);
+  if (meta.length) sections.push(meta.join(" | "));
+  if (form.futureScope.trim()) sections.push(`Future Scope:\n${form.futureScope.trim()}`);
+  if (form.risks.trim()) sections.push(`Risks & Dependencies:\n${form.risks.trim()}`);
+  return sections.join("\n\n");
+}
+
 function IdeaDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -57,7 +92,7 @@ function IdeaDetails() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState("Review");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   // Edit / Revise state
@@ -66,6 +101,15 @@ function IdeaDetails() {
     title: "",
     description: "",
     expected_impact: "",
+    department: "",
+    category: "",
+    problem: "",
+    solution: "",
+    techStack: "",
+    effort: "",
+    timeline: "",
+    futureScope: "",
+    risks: "",
   });
 
   // Override state
@@ -76,6 +120,7 @@ function IdeaDetails() {
   // Admin decision state
   const [decisionReason, setDecisionReason] = useState("");
   const [previewId, setPreviewId] = useState(null);
+  const [confirmStatus, setConfirmStatus] = useState("");
 
   // Execution state
   const [ownerInput, setOwnerInput] = useState("");
@@ -89,10 +134,23 @@ function IdeaDetails() {
       const data = await fetchIdeaDetail(id);
       setDetail(data);
       const idea = data.idea;
+      if (isAdmin && ["Submitted", "Re-submitted", "Under Review"].includes(idea.status)) {
+        setActiveTab("Review");
+      }
+      const parsed = parseIdeaDescription(idea.description);
       setReviseForm({
         title: idea.title || "",
-        description: idea.description || "",
+        description: parsed.problem || idea.description || "",
         expected_impact: idea.expected_impact || "",
+        department: idea.department || "",
+        category: parsed.category,
+        problem: parsed.problem,
+        solution: parsed.solution,
+        techStack: parsed.techStack,
+        effort: parsed.effort,
+        timeline: parsed.timeline,
+        futureScope: parsed.futureScope,
+        risks: parsed.risks,
       });
       setOwnerInput(idea.owner || idea.submitter || actor);
 
@@ -176,6 +234,11 @@ function IdeaDetails() {
 
   const idea = detail.idea;
   const latestEv = detail.ai_status === "done" ? detail.evaluations?.at(-1) : null;
+  const scoredCriteria = Object.keys(latestEv?.ai_scores || {});
+  const reviewedCriteria = new Set((latestEv?.overrides || []).map(({ criterion }) => criterion));
+  const reviewedCriteriaCount = scoredCriteria.filter((criterion) => reviewedCriteria.has(criterion)).length;
+  const hasReviewedEvaluation = scoredCriteria.length > 0
+    && scoredCriteria.every((criterion) => reviewedCriteria.has(criterion));
   const latestAiOverall = latestEv?.ai_scores
     ? calculateOverallScore(latestEv.ai_scores, latestEv.weights)
     : null;
@@ -201,23 +264,20 @@ function IdeaDetails() {
     ? calculateOverallScore(draftEffectiveScores, latestEv.weights)
     : null;
 
-  const tabs = [
-    "Overview",
-    "AI Evaluation",
-    "Execution",
-  ];
+  const tabs = ["Review", "Execution"];
 
   const handleSaveRevision = async () => {
-    if (!reviseForm.title.trim() || !reviseForm.description.trim()) {
-      toast.error("Title and description cannot be empty.");
+    if (!reviseForm.title.trim() || !reviseForm.problem.trim() || !reviseForm.solution.trim()) {
+      toast.error("Title, problem statement and proposed solution are required.");
       return;
     }
+    const description = buildRevisionDescription(reviseForm);
     const res = await runAction(
       () =>
         refineIdea(idea.id, {
           author: actor,
           title: reviseForm.title.trim(),
-          description: reviseForm.description.trim(),
+          description,
           expected_impact: reviseForm.expected_impact.trim(),
         }),
       (r) =>
@@ -234,13 +294,7 @@ function IdeaDetails() {
     if (!latestEv) {
       return;
     }
-    const changed = evaluationMetrics.filter(({ key }) => {
-      const targetScore = Number(
-        accepted[key] ? latestEv.ai_scores?.[key]?.score : overrideScores[key]
-      );
-      const currentEff = latestEv.scores?.[key]?.score;
-      return targetScore !== currentEff;
-    });
+    const changed = evaluationMetrics.filter(({ key }) => latestEv.ai_scores?.[key]?.score != null);
 
     if (changed.length === 0) {
       toast.info("No score changes to save.");
@@ -257,7 +311,11 @@ function IdeaDetails() {
       }
     }
 
-    if (!overrideReason.trim()) {
+    const hasManualOverride = changed.some(({ key }) => accepted[key] === false);
+    const justification = hasManualOverride
+      ? overrideReason.trim()
+      : "Accepted AI score as the final admin score.";
+    if (hasManualOverride && !justification) {
       toast.error("Please provide an override justification.");
       return;
     }
@@ -270,7 +328,7 @@ function IdeaDetails() {
         await overrideScore(idea.id, {
           criterion: key,
           score: val,
-          reason: overrideReason.trim(),
+          reason: justification,
           actor,
           role: backendRole,
         });
@@ -285,18 +343,7 @@ function IdeaDetails() {
       toast.error("Please enter a decision reason or justification.");
       return;
     }
-    if (!window.confirm(`Confirm status move to "${targetStatus}"?`)) {
-      return;
-    }
-
-    await runAction(async () => {
-      await transitionIdea(idea.id, {
-        to: targetStatus,
-        actor,
-        role: backendRole,
-        reason: decisionReason.trim(),
-      });
-    }, `Idea moved to ${targetStatus}!`);
+    setConfirmStatus(targetStatus);
   };
 
   const handleDelete = async () => {
@@ -319,9 +366,38 @@ function IdeaDetails() {
 
   return (
     <div className="idea-details-page" aria-busy={busy || loading}>
+      {confirmStatus && (
+        <dialog open className="signout-dialog" aria-labelledby="status-confirm-title">
+          <h2 id="status-confirm-title">Confirm decision: {confirmStatus}</h2>
+          <p>This decision will be recorded and the submitter will be notified.</p>
+          <div className="signout-dialog-actions">
+            <button type="button" className="secondary-button" onClick={() => setConfirmStatus("")}>Cancel</button>
+            <button type="button" className="primary-button" onClick={async () => {
+              const targetStatus = confirmStatus;
+              setConfirmStatus("");
+              await runAction(async () => {
+                await transitionIdea(idea.id, {
+                  to: targetStatus,
+                  actor,
+                  role: backendRole,
+                  reason: decisionReason.trim(),
+                });
+              }, `Idea moved to ${targetStatus}!`);
+            }}>Confirm decision</button>
+          </div>
+        </dialog>
+      )}
       <button
         className="secondary-button back-button"
-        onClick={() => navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas")}
+        onClick={() => {
+          const draftId = sessionStorage.getItem("idealoop-similar-draft");
+          if (!isAdmin && draftId) {
+            sessionStorage.removeItem("idealoop-similar-draft");
+            navigate(`/user/new-idea?draftId=${encodeURIComponent(draftId)}`);
+            return;
+          }
+          navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas");
+        }}
       >
         <ArrowLeft size={16} />
         Back to Ideas
@@ -509,8 +585,8 @@ function IdeaDetails() {
           <h2>{latestAiOverall != null ? `${latestAiOverall} / 5` : "Pending"}</h2>
         </div>
         <div className="score-card">
-          <p>Admin Score</p>
-          <h2>{latestEv?.overrides?.length ? `${latestEv.overall} / 5` : "Pending"}</h2>
+          <p>Final Score</p>
+          <h2>{latestEv?.overrides?.length ? `${latestEv.overall} / 5` : latestAiOverall != null ? `${latestAiOverall} / 5` : "Pending"}</h2>
         </div>
       </div>
 
@@ -527,7 +603,7 @@ function IdeaDetails() {
       </div>
 
       {/* OVERVIEW */}
-      {activeTab === "Overview" && (
+      {activeTab === "Review" && (
         <section className="content-card">
           <div className="section-header">
             <h2>Idea Information</h2>
@@ -536,10 +612,20 @@ function IdeaDetails() {
                 className="primary-button"
                 disabled={busy}
                 onClick={() => {
+                  const parsed = parseIdeaDescription(idea.description);
                   setReviseForm({
                     title: idea.title || "",
-                    description: idea.description || "",
+                    description: parsed.problem || idea.description || "",
                     expected_impact: idea.expected_impact || "",
+                    department: idea.department || "",
+                    category: parsed.category,
+                    problem: parsed.problem,
+                    solution: parsed.solution,
+                    techStack: parsed.techStack,
+                    effort: parsed.effort,
+                    timeline: parsed.timeline,
+                    futureScope: parsed.futureScope,
+                    risks: parsed.risks,
                   });
                   setEditing(true);
                 }}
@@ -568,8 +654,17 @@ function IdeaDetails() {
 
             <div className="field">
               <label>Department</label>
-              <p className="detail-value">{idea.department || "Not specified"}</p>
+              {editing ? (
+                <input value={reviseForm.department} maxLength={30} onChange={(e)=>setReviseForm({...reviseForm,department:e.target.value})}/>
+              ) : <p className="detail-value">{idea.department || "Not specified"}</p>}
             </div>
+
+            {editing && (
+              <div className="field">
+                <label htmlFor="rev-category">Category</label>
+                <input id="rev-category" value={reviseForm.category} maxLength={40} onChange={(e)=>setReviseForm({...reviseForm,category:e.target.value})}/>
+              </div>
+            )}
 
             <div className="field">
               <label>Contributors</label>
@@ -579,10 +674,12 @@ function IdeaDetails() {
             </div>
 
 
-            <div className="field">
-              <label>Execution Owner</label>
-              <p className="detail-value">{idea.owner || "Unassigned"}</p>
-            </div>
+            {!editing && (
+              <div className="field">
+                <label>Execution Owner</label>
+                <p className="detail-value">{idea.owner || "Unassigned"}</p>
+              </div>
+            )}
 
             <div className="field full-width">
               <label htmlFor="rev-desc">Description</label>
@@ -590,15 +687,34 @@ function IdeaDetails() {
                 <textarea
                   id="rev-desc"
                   rows={6}
-                  value={reviseForm.description}
+                  value={reviseForm.problem}
                   onChange={(e) =>
-                    setReviseForm({ ...reviseForm, description: e.target.value })
+                    setReviseForm({ ...reviseForm, problem: e.target.value })
                   }
+                  maxLength={1200}
                 />
               ) : (
                 <p className="detail-value">{idea.description}</p>
               )}
             </div>
+
+            {editing && (
+              <div className="field full-width">
+                <label htmlFor="rev-solution">Proposed Solution</label>
+                <textarea id="rev-solution" rows={5} value={reviseForm.solution} maxLength={1200} onChange={(e)=>setReviseForm({...reviseForm,solution:e.target.value})}/>
+                <small className="char-limit">{reviseForm.solution.length}/1200 characters</small>
+              </div>
+            )}
+
+            {editing && (
+              <>
+                <div className="field"><label>Technology Stack</label><input value={reviseForm.techStack} maxLength={200} onChange={(e)=>setReviseForm({...reviseForm,techStack:e.target.value})}/><small className="char-limit">{reviseForm.techStack.length}/200 characters</small></div>
+                <div className="field"><label>Estimated Effort (hours)</label><input type="number" min="1" max="99999" value={reviseForm.effort} onChange={(e)=>setReviseForm({...reviseForm,effort:e.target.value})}/></div>
+                <div className="field"><label>Implementation Timeline (days)</label><input type="number" min="1" max="99999" value={reviseForm.timeline} onChange={(e)=>setReviseForm({...reviseForm,timeline:e.target.value})}/></div>
+                <div className="field full-width"><label>Future Expansion Scope</label><textarea rows={3} maxLength={1000} value={reviseForm.futureScope} onChange={(e)=>setReviseForm({...reviseForm,futureScope:e.target.value})}/><small className="char-limit">{reviseForm.futureScope.length}/1000 characters</small></div>
+                <div className="field full-width"><label>Risks and Dependencies</label><textarea rows={3} maxLength={1000} value={reviseForm.risks} onChange={(e)=>setReviseForm({...reviseForm,risks:e.target.value})}/><small className="char-limit">{reviseForm.risks.length}/1000 characters</small></div>
+              </>
+            )}
 
             <div className="field full-width">
               <label htmlFor="rev-impact">Expected Impact</label>
@@ -647,10 +763,10 @@ function IdeaDetails() {
       )}
 
       {/* AI EVALUATION */}
-      {activeTab === "AI Evaluation" && (
+      {activeTab === "Review" && (
         <section className="content-card">
           <div className="section-header">
-            <h2>AI Evaluation & Rubric (1–5 Scale)</h2>
+            <h2>Evaluation & Rubric (1–5 Scale)</h2>
           </div>
 
           {!latestEv ? (
@@ -659,12 +775,6 @@ function IdeaDetails() {
             </p>
           ) : (
             <>
-              {latestEv.risk_flags?.length > 0 && (
-                <div className="evaluation-warning">
-                  <strong>Risk Flags:</strong> {latestEv.risk_flags.join(", ")}
-                </div>
-              )}
-
               <div className="table-wrapper">
                 <table className="evaluation-table">
                   <thead>
@@ -692,13 +802,16 @@ function IdeaDetails() {
                           </td>
                           <td>
                             <span className="ai-score">{aiItem.score ?? "—"} / 5</span>
+                            {effItem.score != null && aiItem.score != null && effItem.score !== aiItem.score && (
+                              <BadgeCheck size={15} aria-label="Admin override" title="Admin override" style={{ marginLeft: "6px", verticalAlign: "middle", color: "#9a3412" }} />
+                            )}
                           </td>
                           <td>
                             <div style={{ fontSize: "13px", lineHeight: 1.45 }}>
-                              {effItem.rationale || aiItem.rationale || "—"}
+                              {aiItem.rationale || "—"}
                             </div>
                             <small className="muted-text">
-                              Confidence: {effItem.confidence || aiItem.confidence || "—"}
+                              Confidence: {aiItem.confidence || "—"}
                             </small>
                           </td>
                           {isAdmin && (
@@ -739,7 +852,7 @@ function IdeaDetails() {
                                 onChange={(e) =>
                                   setOverrideScores((prev) => ({
                                     ...prev,
-                                    [key]: e.target.value,
+                                    [key]: String(Math.max(1, Math.min(5, Number(e.target.value) || 1))),
                                   }))
                                 }
                               />
@@ -783,7 +896,7 @@ function IdeaDetails() {
                     onClick={handleSaveOverrides}
                   >
                     <Save size={16} />
-                    Save Score Overrides
+                    Save Final Scores
                   </button>
                 </div>
               )}
@@ -1078,7 +1191,7 @@ function IdeaDetails() {
       )}
 
       {/* ADMIN DECISION PANEL */}
-      {isAdmin && ["Submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
+      {activeTab === "Review" && isAdmin && ["Submitted", "Re-submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
         <section className="content-card">
           <div className="section-header">
             <h2>Admin Decision</h2>
@@ -1097,23 +1210,13 @@ function IdeaDetails() {
           </div>
 
           <div className="decision-actions">
-            {idea.status === "Submitted" && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => handleTransition("Under Review")}
-              >
-                Start Review
-              </button>
-            )}
 
-            {["Submitted", "Under Review"].includes(idea.status) && (
+            {["Submitted", "Re-submitted", "Under Review"].includes(idea.status) && (
               <>
                 <button
                   type="button"
                   className="decision-button approve"
-                  disabled={busy}
+                  disabled={busy || !hasReviewedEvaluation}
                   onClick={() => handleTransition("Approved")}
                 >
                   Approve
@@ -1121,7 +1224,7 @@ function IdeaDetails() {
                 <button
                   type="button"
                   className="decision-button revision"
-                  disabled={busy}
+                  disabled={busy || !hasReviewedEvaluation}
                   onClick={() => handleTransition("Needs Revision")}
                 >
                   Request Revision
@@ -1129,17 +1232,22 @@ function IdeaDetails() {
               </>
             )}
 
-            {["Submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
+            {["Submitted", "Re-submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
               <button
                 type="button"
                 className="decision-button reject"
-                disabled={busy}
+                disabled={busy || !hasReviewedEvaluation}
                 onClick={() => handleTransition("Rejected")}
               >
                 Reject Idea
               </button>
             )}
 
+            {!hasReviewedEvaluation && (
+              <p className="muted-text review-score-required">
+                Final scores saved for {reviewedCriteriaCount} of {scoredCriteria.length} criteria. Save all final scores before making a decision.
+              </p>
+            )}
 
           </div>
         </section>

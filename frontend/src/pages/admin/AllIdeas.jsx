@@ -6,7 +6,7 @@ import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
 
 const statusGroups = {
-  Pending: ["Submitted", "Under Review"],
+  Pending: ["Submitted", "Re-submitted", "Under Review"],
   Active: ["Approved", "In Progress", "Delivered"],
 };
 
@@ -17,6 +17,7 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") || "All";
   const [sort, setSort] = useState("default");
+  const [visibleCount, setVisibleCount] = useState(0);
 
   const fixedStatuses = Array.isArray(fixedStatus)
     ? fixedStatus
@@ -84,9 +85,8 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
               onChange={(e) => setParams(e.target.value === "All" ? {} : { status: e.target.value })}
             >
               <option value="All">All statuses</option>
-              <option value="Pending">Pending review</option>
-              <option value="Active">Approved &amp; active</option>
               <option value="Submitted">Submitted</option>
+              <option value="Re-submitted">Re-submitted</option>
               <option value="Under Review">Under Review</option>
               <option value="Needs Revision">Needs Revision</option>
               <option value="Approved">Approved</option>
@@ -110,9 +110,13 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
           </select>
         </div>
 
-        <IdeaTable ideas={filteredIdeas} showUser={true} />
+        <IdeaTable
+          ideas={filteredIdeas}
+          showUser
+          onVisibleCountChange={setVisibleCount}
+        />
 
-        <p className="table-count">Showing {filteredIdeas.length} ideas</p>
+        <p className="table-count">Showing {visibleCount} ideas</p>
       </section>
     </div>
   );

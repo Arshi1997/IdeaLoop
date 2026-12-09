@@ -302,7 +302,8 @@ function NewIdea() {
         </div>
       </div>
 
-      <form className="content-card idea-form" onSubmit={handleSubmit} noValidate>
+      <form className="content-card idea-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+        {submitting && <div className="submission-freeze" role="status">Submitting and evaluating...</div>}
         <div className="section-header">
           <h2>Idea Information</h2>
           <span className="muted-text">Version 1</span>
@@ -344,7 +345,12 @@ function NewIdea() {
                     <button
                       type="button"
                       className="secondary-button"
-                      onClick={() => navigate(`/user/ideas/${encodeURIComponent(m.id)}`)}
+                      onClick={() => {
+                        const { email, actor } = getSessionActor();
+                        const draft = saveDraft({ ...form, id: draftId || undefined, email, submittedBy: actor });
+                        sessionStorage.setItem("idealoop-similar-draft", draft.id);
+                        navigate(`/user/ideas/${encodeURIComponent(m.id)}`);
+                      }}
                     >
                       View
                     </button>

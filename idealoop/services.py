@@ -5,6 +5,8 @@
 - Status changes post mock Slack/Teams notifications.
 """
 from contextlib import contextmanager
+import os
+import re
 
 from . import similarity
 from .agent import run_copilot, run_playbook
@@ -16,6 +18,7 @@ from .db import (AuditEvent, Comment, Evaluation, Idea, IdeaLink, IdeaVersion, I
                  Notification, ScoreOverride, SessionLocal, StatusUpdate)
 from .schemas import CRITERIA, LINK_RELATIONS
 from .tools import idea_dict
+from .mail import build_branded_email_html, send_email
 
 
 class WorkflowError(ValueError):
@@ -58,10 +61,39 @@ def audit(db, idea_id, actor, action, **detail):
 
 
 def notify(db, idea_id, message):
-    """Mock Slack + Teams notification (stored, printed; no real integration)."""
+    """Store workflow notifications and send SMTP email updates where recipients are known."""
     for channel in ("slack", "teams"):
         db.add(Notification(channel=channel, idea_id=idea_id, message=message))
     print(f"[notify] {message}")
+    idea = db.get(Idea, idea_id)
+    recipients = set()
+    if idea:
+        recipients.update(
+            person.strip()
+            for person in [idea.submitter, idea.owner, *(idea.contributors or [])]
+            if person and "@" in person
+        )
+    admin_email = os.getenv("IDEALOOP_ADMIN_EMAIL", "").strip()
+    base_url = os.getenv("IDEALOOP_APP_URL", "http://localhost:5173").rstrip("/")
+    for recipient in recipients:
+        try:
+            role_path = "admin" if admin_email and recipient.casefold() == admin_email.casefold() else "user"
+            link = f"{base_url}/{role_path}/ideas/{idea_id}"
+            send_email(
+                recipient,
+                f"IdeaLoop update: {idea_id}",
+                f"{message}\n\nView the idea: {link}",
+                build_branded_email_html(
+                    "An update on your idea",
+                    message,
+                    base_url,
+                    "View idea",
+                    link,
+                    f"New workflow update for {idea_id}",
+                ),
+            )
+        except Exception as exc:
+            print(f"[mail] Could not email {recipient}: {exc}")
 
 
 def _require_role(role, allowed, what):
@@ -83,7 +115,7 @@ def next_id(db, prefix="IDEA") -> str:
     return f"{prefix}-{n:03d}"
 
 
-PENDING_COLLABORATION_STATUSES = {"Submitted", "Under Review"}
+PENDING_COLLABORATION_STATUSES = {"Submitted", "Under Review", "Re-submitted"}
 
 
 def collaboration_candidates(db, submitter: str) -> list[dict]:
@@ -311,7 +343,7 @@ def refine_idea(db, idea_id: str, revision: dict, author: str) -> dict:
     if v is None:
         raise WorkflowError("Nothing changed in this revision.")
     if idea.status == "Needs Revision":
-        _move(db, idea, "Submitted", author, "resubmitted after revision")
+        _move(db, idea, "Re-submitted", author, "resubmitted after revision")
     after = evaluate_and_save(db, idea_id, trigger="refined", actor="ai")
     return {"version": _version_dict(v), "before": before.overall if before else None, "after": after.overall,
             "delta": round(after.overall - before.overall, 2) if before else None,
@@ -430,6 +462,7 @@ def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, r
 
 TRANSITIONS = {
     "Submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
+    "Re-submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
     "Under Review": {"Approved", "Needs Revision", "Rejected", "Merged", "Collabed"},
     "Needs Revision": {"Submitted", "Rejected", "Merged"},
     "Rejected": set(),
@@ -564,7 +597,7 @@ def save_implementation_progress(db, idea_id: str, actor: str, stage: str, stage
     if not actor.strip() or actor.strip().casefold() not in {(person or "").strip().casefold() for person in editors}:
         raise PermissionError("Only the project owner or an approved collaboration contributor can update progress.")
     if stage_percentages is None:
-        if stage not in {"Design", "Development", "Testing", "Deployment"}:
+        if stage not in IMPLEMENTATION_STAGES:
             raise WorkflowError("Select a valid project stage.")
         tracking = db.get(ImplementationProgress, idea_id)
         if tracking is None:
@@ -631,7 +664,7 @@ def _impact_row(m: ImpactMetric) -> dict:
 
 # ---------------------------------------------------------------- 5. views and dashboard
 
-STAGE = {"Submitted": 0, "Under Review": 1, "Needs Revision": 1, "Rejected": 1, "Merged": 1,
+STAGE = {"Submitted": 0, "Re-submitted": 1, "Under Review": 1, "Needs Revision": 1, "Rejected": 1, "Merged": 1,
          "Approved": 2, "In Progress": 2, "Delivered": 3}
 
 
@@ -722,7 +755,10 @@ def chat_with_copilot(message: str) -> dict:
     if not message.strip():
         raise WorkflowError("Message cannot be empty.")
     res = run_copilot(message.strip())
-    return {"reply": str(res.content or "")}
+    reply = str(res.content or "")
+    reply = re.sub(r"[*_~`]+", "", reply)
+    reply = re.sub(r"^#{1,6}\s*", "", reply, flags=re.MULTILINE)
+    return {"reply": re.sub(r"\n{3,}", "\n\n", reply).strip()}
 
 
 def dashboard(db) -> dict:
@@ -967,7 +1003,7 @@ def accept_version(db, idea_id: str, version: int, actor: str, role: str) -> dic
     db.flush()
     audit(db, idea_id, actor, "version_accepted", version=v.version, replaced=old, role=role)
     if idea.status == "Needs Revision":
-        _move(db, idea, "Submitted", actor, f"resubmitted with v{v.version}")
+        _move(db, idea, "Re-submitted", actor, f"resubmitted with v{v.version}")
     accepted = _version_dict(v)
     before_score = before.overall if before else None
     db.commit()

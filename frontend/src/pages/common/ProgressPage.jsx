@@ -7,7 +7,7 @@ import { useIdeas } from "../../context/IdeaContext";
 import { fetchProgressProjects, formatApiError, getSessionActor, saveImplementationProgress } from "../../api/idealoopApi";
 import "./ProgressPage.css";
 
-const stages = ["Design", "Development", "Testing", "Deployment"];
+const stages = ["Design", "Development", "Testing", "Maintenance", "Live"];
 
 function ProgressPage() {
   const navigate = useNavigate();

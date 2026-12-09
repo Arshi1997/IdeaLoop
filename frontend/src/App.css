@@ -234,6 +234,45 @@
   white-space: nowrap;
 }
 
+.idea-table-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.table-filter-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.table-filter-button:hover,
+.table-filter-button.is-active {
+  background: #e8eef8;
+  color: #1d4ed8;
+}
+
+.table-column-filter {
+  width: 100%;
+  min-width: 100px;
+  margin-top: 8px;
+  padding: 7px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+}
+
 .idea-table td {
   padding: 16px 14px;
   border-bottom: 1px solid #e2e8f0;
@@ -242,6 +281,36 @@
 
 .idea-table tbody tr:hover {
   background: #f8fafc;
+}
+
+.idea-row-clickable {
+  cursor: pointer;
+}
+
+.idea-row-clickable:focus {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
+.idea-form[aria-busy="true"] {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.72;
+}
+
+.submission-freeze {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #ffffffd9;
+  color: #7c2d12;
+  font-weight: 800;
+  font-size: 16px;
+  backdrop-filter: blur(2px);
 }
 
 .idea-title {
@@ -384,6 +453,50 @@
   margin-top: 16px;
   font-size: 13px;
   color: #64748b;
+}
+
+.my-ideas-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 190px;
+}
+
+.my-ideas-stage-select {
+  min-width: 132px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+}
+
+.stage-save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 7px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stage-save-button:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.stage-save-button:disabled,
+.my-ideas-stage-select:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 /* Forms */

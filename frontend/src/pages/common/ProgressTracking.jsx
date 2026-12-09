@@ -165,7 +165,7 @@ export default function ProgressTracking({ role }) {
   const { ideas, updateIdeaProgress } = useIdeas();
   const viewerEmail = sessionStorage.getItem("email");
   const approvedIdeas = ideas
-    .filter((idea) => idea.status === "Approved")
+    .filter((idea) => ["Approved", "In Progress", "Delivered"].includes(idea.status))
     .sort((left, right) => left.title.localeCompare(right.title));
 
   return (

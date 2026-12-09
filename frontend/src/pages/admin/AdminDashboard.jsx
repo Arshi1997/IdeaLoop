@@ -7,7 +7,7 @@ import "./AdminDashboard.css";
 
 const cards = [
   { label: "All ideas", icon: Lightbulb, tone: "all" },
-  { label: "Pending review", icon: ClipboardList, tone: "pending", filter: "Pending", statuses: ["Submitted", "Under Review"] },
+  { label: "Pending review", icon: ClipboardList, tone: "pending", filter: "Pending", statuses: ["Submitted", "Re-submitted", "Under Review"] },
   { label: "Approved & active", icon: CheckCircle2, tone: "active", filter: "Active", statuses: ["Approved", "In Progress", "Delivered"] },
   { label: "Needs revision", icon: FilePenLine, tone: "revision", filter: "Needs Revision", statuses: ["Needs Revision"] },
   { label: "Rejected", icon: XCircle, tone: "rejected", filter: "Rejected", statuses: ["Rejected"] },

@@ -4,10 +4,10 @@ import {
   LayoutDashboard,
   Lightbulb,
   Users,
-  ChartNoAxesCombined,
   Bot,
   Trophy,
-  Bell
+  FolderKanban,
+  RefreshCw
 } from "lucide-react";
 
 function Sidebar({ role, isOpen, closeSidebar }) {
@@ -24,9 +24,9 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: Lightbulb
     },
     {
-      name: "Progress Tracking",
-      path: "/user/progress",
-      icon: ChartNoAxesCombined
+      name: "Re-submitted Ideas",
+      path: "/user/resubmitted",
+      icon: RefreshCw
     },
     {
       name: "Collabs",
@@ -42,11 +42,6 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       name: "Leaderboard",
       path: "/user/leaderboard",
       icon: Trophy
-    },
-    {
-      name: "Notifications",
-      path: "/user/notifications",
-      icon: Bell
     }
     
   ];
@@ -63,29 +58,24 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: Lightbulb
     },
     {
-      name: "Progress Tracking",
-      path: "/admin/progress",
-      icon: ChartNoAxesCombined
-    },
-    {
       name: "Collabs",
       path: "/admin/collaborations",
       icon: Users
     },
     {
-      name: "People & Projects",
+      name: "Users",
       path: "/admin/users",
       icon: Users
+    },
+    {
+      name: "Projects",
+      path: "/admin/projects",
+      icon: FolderKanban
     },
     {
       name: "Leaderboard",
       path: "/admin/leaderboard",
       icon: Trophy
-    },
-    {
-      name: "Notifications",
-      path: "/admin/notifications",
-      icon: Bell
     }
   ];
 

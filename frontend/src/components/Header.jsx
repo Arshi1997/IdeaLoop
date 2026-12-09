@@ -1,6 +1,8 @@
-﻿import { useRef } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { Bell, Lightbulb, LogOut, Menu } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { fetchNotifications } from "../api/idealoopApi";
+import { getUnreadNotificationCount, READ_EVENT } from "../api/notificationState";
 
 const sessionKeys = ["userId", "name", "email", "role", "department"];
 
@@ -9,6 +11,9 @@ export default function Header({ role, toggleSidebar }) {
   const dialog = useRef(null);
   const cancelButton = useRef(null);
   const signOutButton = useRef(null);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const notificationsRef = useRef([]);
+  const displayName = sessionStorage.getItem("name") || sessionStorage.getItem("email") || "User";
   const rolePath = `/${role.toLowerCase()}`;
 
   function openConfirmation() {
@@ -20,6 +25,37 @@ export default function Header({ role, toggleSidebar }) {
     sessionKeys.forEach((key) => sessionStorage.removeItem(key));
     navigate("/", { replace: true });
   }
+
+  useEffect(() => {
+    let active = true;
+    const loadCount = async () => {
+      try {
+        const items = await fetchNotifications(100);
+        if (active) {
+          notificationsRef.current = Array.isArray(items) ? items : [];
+          setNotificationCount(getUnreadNotificationCount(notificationsRef.current));
+        }
+      } catch {
+        if (active) {
+          notificationsRef.current = [];
+          setNotificationCount(0);
+        }
+      }
+    };
+    const updateReadCount = () => {
+      setNotificationCount(getUnreadNotificationCount(notificationsRef.current));
+    };
+    loadCount();
+    const timer = window.setInterval(loadCount, 15000);
+    window.addEventListener(READ_EVENT, updateReadCount);
+    window.addEventListener("storage", updateReadCount);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener(READ_EVENT, updateReadCount);
+      window.removeEventListener("storage", updateReadCount);
+    };
+  }, [role]);
 
   return (
     <header className="app-header">
@@ -39,7 +75,9 @@ export default function Header({ role, toggleSidebar }) {
         <Link className="icon-button header-notifications" aria-label="Notifications" title="Notifications"
           to={`${rolePath}/notifications`}>
           <Bell size={19} aria-hidden="true" />
+          {notificationCount > 0 && <span className="notification-count">{notificationCount > 99 ? "99+" : notificationCount}</span>}
         </Link>
+        <span className="header-username">{displayName}</span>
         <button type="button" className="header-signout" ref={signOutButton}
           aria-haspopup="dialog" onClick={openConfirmation}>
           <LogOut size={17} aria-hidden="true" /> Sign out

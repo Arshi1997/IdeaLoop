@@ -4,7 +4,6 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/common/Login";
 import IdeaDetails from "./pages/common/IdeaDetails";
 import CollaborationsPage from "./pages/common/CollaborationsPage";
-import ProgressPage from "./pages/common/ProgressPage";
 import BusinessImpactPage from "./pages/common/BusinessImpactPage";
 import NotificationsPage from "./pages/common/NotificationsPage";
 import ChatbotPage from "./pages/common/ChatbotPage";
@@ -67,8 +66,12 @@ function App() {
             path="rejected"
             element={<MyIdeas title="Rejected Ideas" fixedStatus="Rejected" />}
           />
+          <Route
+            path="resubmitted"
+            element={<MyIdeas title="Re-submitted Ideas" fixedStatus="Re-submitted" />}
+          />
           <Route path="collaborations" element={<CollaborationsPage />} />
-          <Route path="progress" element={<ProgressPage />} />
+          <Route path="progress" element={<Navigate to="/user/my-ideas" replace />} />
           <Route path="chatbot" element={<ChatbotPage />} />
           <Route path="leaderboard" element={<Leaderboard role="User" />} />
           <Route path="notifications" element={<NotificationsPage />} />
@@ -85,7 +88,7 @@ function App() {
             element={
               <AllIdeas
                 title="Pending Reviews"
-                fixedStatus={["Submitted", "Under Review"]}
+                fixedStatus={["Submitted", "Re-submitted", "Under Review"]}
               />
             }
           />
@@ -106,10 +109,15 @@ function App() {
             path="rejected"
             element={<Navigate to="/admin/all-ideas?status=Rejected" replace />}
           />
-          <Route path="progress" element={<ProgressPage />} />
+          <Route
+            path="resubmitted"
+            element={<Navigate to="/admin/all-ideas?status=Re-submitted" replace />}
+          />
+          <Route path="progress" element={<Navigate to="/admin/all-ideas" replace />} />
           <Route path="collaborations" element={<CollaborationsPage />} />
           <Route path="business-impact" element={<BusinessImpactPage />} />
-          <Route path="users" element={<OrganizationSettings />} />
+          <Route path="users" element={<OrganizationSettings view="users" />} />
+          <Route path="projects" element={<OrganizationSettings view="projects" />} />
           <Route path="leaderboard" element={<Leaderboard role="Admin" />} />
           <Route path="notifications" element={<NotificationsPage />} />
         </Route>

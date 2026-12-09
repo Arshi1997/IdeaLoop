@@ -271,6 +271,16 @@ export async function fetchPlaybooks() {
 }
 
 export async function sendChatMessage(message) {
-  const { data } = await api.post("/chat", { message });
+  const actor = getSessionActor();
+  const { data } = await api.post("/chat", {
+    message,
+    actor: actor.actor,
+    role: actor.backendRole,
+  });
+  return data;
+}
+
+export async function sendEmail(payload) {
+  const { data } = await api.post("/email/send", payload);
   return data;
 }

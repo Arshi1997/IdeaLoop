@@ -1,15 +1,25 @@
 import { useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Search } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
-import { isUserIdea } from "../../api/idealoopApi";
+import {
+  formatApiError,
+  getSessionActor,
+  isUserIdea,
+  saveImplementationProgress,
+} from "../../api/idealoopApi";
+import toast from "../../components/toastService";
+
+const progressStages = ["Design", "Development", "Testing", "Maintenance", "Live"];
+const progressStatuses = new Set(["Approved", "In Progress", "Delivered"]);
 
 function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
   const { ideas, error, refreshIdeas } = useIdeas();
   const navigate = useNavigate();
+  const { actor, email } = getSessionActor();
 
   useEffect(() => {
     const timer = setTimeout(() => void refreshIdeas(), 0);
@@ -21,8 +31,10 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
   const status = params.get("status") || "All";
   const [sort, setSort] = useState("default");
   const [scope, setScope] = useState("mine");
+  const [progressDrafts, setProgressDrafts] = useState({});
+  const [savingProgress, setSavingProgress] = useState(null);
+  const [visibleCount, setVisibleCount] = useState(0);
 
-  const email = sessionStorage.getItem("email") || "";
   const fixedStatuses = Array.isArray(fixedStatus)
     ? fixedStatus
     : fixedStatus === "All"
@@ -60,6 +72,84 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
       }
       return 0;
     });
+
+  const canUpdateProgress = (idea) => {
+    if (!progressStatuses.has(idea.status) || actor === "anonymous") return false;
+    const editableUsers = [
+      idea.owner || idea.submitter,
+      ...(String(idea.id).startsWith("COLLAB-") ? idea.contributors || [] : []),
+    ];
+    return editableUsers.some(
+      (person) => String(person || "").trim().toLowerCase() === actor.trim().toLowerCase(),
+    );
+  };
+
+  const saveProgress = async (idea) => {
+    const stage = progressDrafts[idea.id];
+    if (!stage || savingProgress) return;
+
+    setSavingProgress(idea.id);
+    try {
+      await saveImplementationProgress(idea.id, {
+        actor,
+        stage,
+      });
+      await refreshIdeas();
+      setProgressDrafts((previous) => {
+        const next = { ...previous };
+        delete next[idea.id];
+        return next;
+      });
+      toast.success(`Progress updated for ${idea.title}.`);
+    } catch (saveError) {
+      toast.error(formatApiError(saveError, "Could not update idea progress."));
+    } finally {
+      setSavingProgress(null);
+    }
+  };
+
+  const renderProgress = (idea) => {
+    if (!canUpdateProgress(idea)) {
+      return <span>{idea.progress_stage || "Stage not set"}</span>;
+    }
+
+    const currentStage = progressStages.includes(idea.progress_stage)
+      ? idea.progress_stage
+      : "";
+    const selectedStage = progressDrafts[idea.id] ?? currentStage;
+
+    return (
+      <div
+        className="my-ideas-progress"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <select
+          className="my-ideas-stage-select"
+          aria-label={`Progress stage for ${idea.title}`}
+          value={selectedStage}
+          disabled={savingProgress !== null}
+          onChange={(event) => setProgressDrafts((previous) => ({
+            ...previous,
+            [idea.id]: event.target.value,
+          }))}
+        >
+          <option value="" disabled>Select stage</option>
+          {progressStages.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+        </select>
+        {progressDrafts[idea.id] && progressDrafts[idea.id] !== currentStage && (
+          <button
+            type="button"
+            className="stage-save-button"
+            disabled={savingProgress !== null}
+            onClick={() => void saveProgress(idea)}
+          >
+            {savingProgress === idea.id ? "Saving..." : <><Check size={14} /> Save</>}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -110,6 +200,7 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
             >
               <option value="All">All Status</option>
               <option value="Submitted">Submitted</option>
+              <option value="Re-submitted">Re-submitted</option>
               <option value="Under Review">Under Review</option>
               <option value="Needs Revision">Needs Revision</option>
               <option value="Approved">Approved</option>
@@ -134,9 +225,16 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
           </select>
         </div>
 
-        <IdeaTable ideas={filteredIdeas} showUser={scope === "all"} />
+        <IdeaTable
+          ideas={filteredIdeas}
+          showUser={scope === "all"}
+          renderProgress={renderProgress}
+          onVisibleCountChange={setVisibleCount}
+        />
 
-        <p className="table-count">Showing {filteredIdeas.length} ideas</p>
+        <p className="table-count">
+          Showing {visibleCount} {visibleCount === 1 ? "idea" : "ideas"}
+        </p>
       </section>
     </div>
   );

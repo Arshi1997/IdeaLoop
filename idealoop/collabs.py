@@ -3,6 +3,8 @@ from sqlalchemy import update
 
 from . import services as s
 from .db import Collaboration, Idea
+from .mail import build_branded_email_html, send_email
+import os
 
 DRAFT_FIELDS = ("title", "description", "expected_impact")
 
@@ -78,6 +80,26 @@ def invite(db, target_id, actor, source, additional_ids=()):
                         source={**source, "_target_owners": owners, "_invitation_workflow": True, "_approvals": [requester]}, ai_draft=result.model_dump(), status="pending")
     db.add(row)
     db.flush()
+    app_url = os.getenv("IDEALOOP_APP_URL", "http://localhost:5173").rstrip("/")
+    collabs_url = f"{app_url}/user/collaborations"
+    for recipient in set(owners.values()):
+        if "@" in recipient:
+            try:
+                send_email(
+                    recipient,
+                    f"IdeaLoop collaboration request: {row.id}",
+                    f"{requester} invited you to collaborate on a similar idea.\n\nAccept or decline here: {collabs_url}",
+                    build_branded_email_html(
+                        "You are invited to collaborate",
+                        f"{requester} invited you to collaborate on a similar idea.",
+                        app_url,
+                        "Review invitation",
+                        collabs_url,
+                        "A new IdeaLoop collaboration request is waiting for you.",
+                    ),
+                )
+            except Exception as exc:
+                print(f"[mail] Could not email collaboration invite to {recipient}: {exc}")
     return view(row, db)
 
 
@@ -149,6 +171,28 @@ def respond(db, collab_id, actor, revision, action, draft, role="employee"):
         s.audit(db, idea.id, actor, "collaboration_approved", collaboration_id=collab_id,
                 contributors=idea.contributors, sources=state["target_ids"])
     db.refresh(row)
+    app_url = os.getenv("IDEALOOP_APP_URL", "http://localhost:5173").rstrip("/")
+    collabs_url = f"{app_url}/{'admin' if is_admin else 'user'}/collaborations"
+    recipients = {person for person in participants if "@" in person}
+    action_label = {"approve": "approved", "decline": "declined", "suggest": "updated with a suggested draft"}[action]
+    message = f"Collaboration {state['reference']} was {action_label} by {actor}."
+    for recipient in recipients:
+        try:
+            send_email(
+                recipient,
+                f"IdeaLoop collaboration update: {state['reference']}",
+                f"{message}\n\nOpen collaboration: {collabs_url}",
+                build_branded_email_html(
+                    "Collaboration update",
+                    message,
+                    app_url,
+                    "Open collaboration",
+                    collabs_url,
+                    f"Update for collaboration {state['reference']}",
+                ),
+            )
+        except Exception as exc:
+            print(f"[mail] Could not email collaboration update to {recipient}: {exc}")
     return view(row, db)
 
 

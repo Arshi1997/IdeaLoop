@@ -3,18 +3,33 @@ import { Bot, Send, Sparkles } from "lucide-react";
 import { formatApiError, sendChatMessage } from "../../api/idealoopApi";
 import "./ChatbotPage.css";
 
-const prompts = [
-  "Which ideas are under review?",
-  "How does idea scoring work?",
-  "How can I check for overlapping ideas?",
-];
-
 export default function ChatbotPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const historyRef = useRef(null);
+  const uiRole = sessionStorage.getItem("role") || "User";
+  const prompts = uiRole === "Admin"
+    ? [
+        "Which submitted ideas need my approval?",
+        "What risks should I review before accepting an idea?",
+        "Help me compare AI score and final admin score.",
+      ]
+    : [
+        "Which ideas are under review?",
+        "How does idea scoring work?",
+        "How can I check for overlapping ideas?",
+      ];
+  const [suggestedReplies, setSuggestedReplies] = useState([]);
+
+  function cleanReply(text) {
+    return String(text || "")
+      .replace(/[*_~`]+/g, "")
+      .replace(/^#{1,6}\s*/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
 
   useEffect(() => {
     const history = historyRef.current;
@@ -30,7 +45,11 @@ export default function ChatbotPage() {
     setError("");
     try {
       const result = await sendChatMessage(text);
-      setMessages((previous) => [...previous, { sender: "ai", text: result.reply || "No reply returned." }]);
+      const reply = cleanReply(result.reply || "No reply returned.");
+      setMessages((previous) => [...previous, { sender: "ai", text: reply }]);
+      setSuggestedReplies(uiRole === "Admin"
+        ? ["Approve a low-risk idea", "Request revision", "Explain the rejected ideas"]
+        : ["Show my submitted ideas", "Explain the latest score", "Find similar ideas"]);
     } catch (err) {
       setError(formatApiError(err, "Unable to reach IdeaLoop AI."));
       setInput((previous) => previous || text);
@@ -67,6 +86,15 @@ export default function ChatbotPage() {
             <p>{text}</p>
           </article>
         ))}
+        {!sending && suggestedReplies.length > 0 && (
+          <div className="copilot-prompts" aria-label="Suggested replies">
+            {suggestedReplies.map((reply) => (
+              <button type="button" key={reply} onClick={() => sendPrompt(reply)}>
+                <Sparkles size={15} /> {reply}
+              </button>
+            ))}
+          </div>
+        )}
         {sending && <p className="copilot-thinking" role="status">IdeaLoop AI is thinking…</p>}
         {error && <p className="error-message" role="alert">{error}</p>}
       </div>

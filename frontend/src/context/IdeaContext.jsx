@@ -152,6 +152,32 @@ export function IdeaProvider({ children }) {
     return true;
   }, [projects]);
 
+  const updateUser = useCallback((email, updates) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    setUsers((prev) => prev.map((user) => user.email === email ? { ...user, ...updates } : user));
+    return true;
+  }, []);
+
+  const deleteUser = useCallback((email) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    setUsers((prev) => prev.filter((user) => user.email !== email));
+    return true;
+  }, []);
+
+  const updateProject = useCallback((oldName, newName) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    const clean = newName.trim();
+    if (!clean || projects.some((project) => project !== oldName && project.toLowerCase() === clean.toLowerCase())) return false;
+    setProjects((prev) => prev.map((project) => project === oldName ? clean : project));
+    return true;
+  }, [projects]);
+
+  const deleteProject = useCallback((name) => {
+    if (getSessionActor().uiRole !== "Admin") return false;
+    setProjects((prev) => prev.filter((project) => project !== name));
+    return true;
+  }, []);
+
   const canDeleteIdea = useCallback((idea) => {
     if (!idea) {
       return false;
@@ -205,6 +231,10 @@ export function IdeaProvider({ children }) {
         removeDraft,
         addUser,
         addProject,
+        updateUser,
+        deleteUser,
+        updateProject,
+        deleteProject,
         deleteIdea,
         canDeleteIdea,
         canEditIdea,

@@ -34,12 +34,10 @@ function CollaborationCard({ item, actor, role, onUpdate }) {
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmAction, setConfirmAction] = useState(null);
 
   function confirmResponse(action) {
-    const question = action === "approve"
-      ? "Do you really want to accept?"
-      : "Do you really want to reject?";
-    if (window.confirm(question)) void respond(action);
+    setConfirmAction(action);
   }
 
   async function respond(action) {
@@ -83,6 +81,16 @@ function CollaborationCard({ item, actor, role, onUpdate }) {
       </header>
       {error && <p className="error-message" role="alert">{error}</p>}
       {busy && <p role="status">Updating collaboration?</p>}
+      {confirmAction && (
+        <dialog open className="signout-dialog" aria-labelledby="collab-confirm-title">
+          <h2 id="collab-confirm-title">{confirmAction === "approve" ? "Accept collaboration?" : "Decline collaboration?"}</h2>
+          <p>{confirmAction === "approve" ? "This will record your approval and continue the shared idea workflow." : "This will decline the collaboration request."}</p>
+          <div className="signout-dialog-actions">
+            <button type="button" className="secondary-button" onClick={() => setConfirmAction(null)}>Cancel</button>
+            <button type="button" className="primary-button" onClick={() => { const action = confirmAction; setConfirmAction(null); void respond(action); }}>{confirmAction === "approve" ? "Accept" : "Decline"}</button>
+          </div>
+        </dialog>
+      )}
       <div className="collab-detail-grid">
         <section className="collab-panel" aria-labelledby="collab-proposal">
           <h2 id="collab-proposal"><Sparkles size={19} aria-hidden="true" />

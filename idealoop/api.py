@@ -2,6 +2,7 @@
 
 Auth is mocked: each write names its `actor` and `role` (employee | committee | owner).
 """
+import os
 import re
 from decimal import Decimal
 from typing import Annotated, Literal, Optional
@@ -11,8 +12,9 @@ from pydantic import BaseModel, Field
 
 from . import collabs, services as s
 from .agent import PLAYBOOKS, run_playbook
-from .db import Notification, init_db
+from .db import Idea, Notification, init_db
 from .schemas import CombinedIdea, FormSuggestions
+from .mail import build_branded_email_html, send_email
 
 Role = Literal["employee", "committee", "owner"]
 router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
@@ -278,7 +280,7 @@ def respond_collab(collab_id: int, body: CollaborationResponse, background_tasks
 
 # ---------- execution
 class ImplementationProgressIn(Actor):
-    stage: Literal["Design", "Development", "Testing", "Deployment", "Maintenance", "Live"]
+    stage: Literal["Design", "Development", "Testing", "Maintenance", "Live"]
     stage_percentages: dict[str, Annotated[int, Field(strict=True, ge=0, le=100)]] | None = None
 
 
@@ -321,13 +323,35 @@ def get_dashboard():
 @router.get("/notifications", summary="Mock Slack/Teams messages")
 def notifications(limit: int = 50, actor: str = "", role: Role = "employee"):
     def recent(db):
-        events = collabs.notifications(db, actor, role)
-        query = db.query(Notification)
-        if role != "committee":
-            query = query.filter(Notification.channel != "Admin")
-        events.extend({"channel": row.channel, "idea_id": row.idea_id, "message": row.message, "at": row.created_at}
-                      for row in query.order_by(Notification.id.desc()).limit(limit))
-        return sorted(events, key=lambda event: event["at"].timestamp(), reverse=True)[:limit]
+        identity = actor.strip().casefold()
+        events = collabs.notifications(db, actor, role) if identity else []
+        rows = db.query(Notification).order_by(Notification.id.desc()).all()
+        for row in rows:
+            idea = db.get(Idea, row.idea_id) if row.idea_id else None
+            admin_notice = bool(identity and role == "committee" and row.channel == "Admin")
+            is_participant = bool(idea and identity and identity in {
+                (idea.submitter or "").strip().casefold(),
+                (idea.owner or "").strip().casefold(),
+                *(person.strip().casefold() for person in (idea.contributors or [])),
+            })
+            if admin_notice or (row.channel != "Admin" and is_participant):
+                events.append({
+                    "idea_id": row.idea_id,
+                    "message": row.message,
+                    "at": row.created_at,
+                })
+
+        unique = {}
+        for event in events:
+            at = event["at"]
+            stamp = at.timestamp() if hasattr(at, "timestamp") else str(at)
+            key = (event.get("idea_id"), event.get("collab_id"), event.get("message"), stamp)
+            unique[key] = event
+        return sorted(
+            unique.values(),
+            key=lambda event: event["at"].timestamp() if hasattr(event["at"], "timestamp") else 0,
+            reverse=True,
+        )[:max(1, min(limit, 100))]
     return call(recent)
 
 
@@ -345,14 +369,52 @@ def playbook(name: str):
     return {"name": p.name, "metadata": p.metadata, "allowed_tools": p.allowed_tools, "instructions": p.instructions}
 
 
+class MailIn(BaseModel):
+    to: str
+    subject: str
+    body: str
+    html: str | None = None
+    action_label: str | None = None
+    action_url: str | None = None
+
+
+@router.post("/email/send", summary="Send an SMTP email")
+def send_mail(body: MailIn):
+    try:
+        app_url = os.getenv("IDEALOOP_APP_URL", "http://localhost:5173").rstrip("/")
+        html = body.html or build_branded_email_html(
+            body.subject,
+            body.body,
+            app_url,
+            body.action_label,
+            body.action_url,
+        )
+        sent = send_email(body.to, body.subject, body.body, html)
+        if not sent:
+            return {"sent": False, "reason": "SMTP is not configured"}
+        return {"sent": True}
+    except Exception as exc:
+        raise HTTPException(502, f"Email service error: {exc}") from exc
+
+
 class ChatIn(BaseModel):
     message: str
+    actor: str = "anonymous"
+    role: Role = "employee"
 
 
 @router.post("/chat", summary="Chat with the IdeaLoop AI copilot")
 def chat(body: ChatIn):
     try:
-        return s.chat_with_copilot(body.message)
+        if body.role == "committee":
+            message = (
+                "You are answering an Admin. Personalize the response around review decisions: "
+                "approve, reject, request revision, or review AI versus final score. "
+                f"Admin account: {body.actor}. Question: {body.message}"
+            )
+        else:
+            message = f"You are answering an employee. Question: {body.message}"
+        return s.chat_with_copilot(message)
     except s.WorkflowError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
