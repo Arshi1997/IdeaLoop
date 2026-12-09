@@ -1,3 +1,4 @@
+
 import {
   createContext,
   useContext,
@@ -23,7 +24,7 @@ function normalizeIdea(idea) {
   return {
     ...normalized,
 
-    status: normalized.status === "On Hold"
+    status: normalized.status === "Parked"
       ? "On Hold"
       : normalized.status,
 
@@ -46,15 +47,22 @@ function normalizeIdea(idea) {
       normalized.aiRecommendations ?? [],
 
     reviewHistory: normalized.reviewHistory ?? [],
-    versionHistory: normalized.versionHistory ?? []
+    versionHistory: normalized.versionHistory ?? [],
+
+    // Deletion information
+
+    isDeleted: normalized.isDeleted ?? false,
+    deletedBy: normalized.deletedBy ?? null,
+    deletedAt: normalized.deletedAt ?? null
   };
 }
 
 export function IdeaProvider({ children }) {
 
-  const [ideas, setIdeas] = useState(() => {
+  const [allIdeas, setIdeas] = useState(() => {
 
     try {
+
       const saved = localStorage.getItem(
         "idealoop-ideas"
       );
@@ -66,7 +74,9 @@ export function IdeaProvider({ children }) {
       return records.map(normalizeIdea);
 
     } catch {
+
       return sampleIdeas.map(normalizeIdea);
+
     }
 
   });
@@ -75,10 +85,22 @@ export function IdeaProvider({ children }) {
 
     localStorage.setItem(
       "idealoop-ideas",
-      JSON.stringify(ideas)
+      JSON.stringify(allIdeas)
     );
 
-  }, [ideas]);
+  }, [allIdeas]);
+
+  // Display only active ideas
+
+  const ideas = allIdeas.filter(
+    (idea) => !idea.isDeleted
+  );
+
+  // Retain deleted ideas for audit purposes
+
+  const deletedIdeas = allIdeas.filter(
+    (idea) => idea.isDeleted
+  );
 
   const addIdea = (idea) => {
 
@@ -93,7 +115,7 @@ export function IdeaProvider({ children }) {
 
     setIdeas((previous) =>
       previous.map((idea) =>
-        idea.id === id
+        idea.id === id && !idea.isDeleted
           ? { ...idea, ...updatedData }
           : idea
       )
@@ -102,16 +124,90 @@ export function IdeaProvider({ children }) {
   };
 
   const getIdeaById = (id) => {
-    return ideas.find((idea) => idea.id === id);
+
+    return ideas.find(
+      (idea) => idea.id === id
+    );
+
+  };
+
+  // Check delete permissions
+
+  const canDeleteIdea = (idea) => {
+
+    if (!idea || idea.isDeleted) {
+      return false;
+    }
+
+    const role = sessionStorage.getItem("role");
+    const email = sessionStorage.getItem("email");
+
+    if (!email) {
+      return false;
+    }
+
+    if (role === "Admin") {
+      return idea.status !== "Draft";
+    }
+
+    if (role === "User") {
+
+      const allowedStatuses = [
+        "Draft",
+        "Under Review",
+        "Needs Revision"
+      ];
+
+      return (
+        idea.email === email &&
+        allowedStatuses.includes(idea.status)
+      );
+
+    }
+
+    return false;
+  };
+
+  // Soft delete an idea
+
+  const deleteIdea = (id) => {
+
+    const idea = allIdeas.find(
+      (item) => item.id === id
+    );
+
+    if (!canDeleteIdea(idea)) {
+      return false;
+    }
+
+    setIdeas((previous) =>
+      previous.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              isDeleted: true,
+              deletedBy:
+                sessionStorage.getItem("email"),
+              deletedAt:
+                new Date().toISOString()
+            }
+          : item
+      )
+    );
+
+    return true;
   };
 
   return (
     <IdeaContext.Provider
       value={{
         ideas,
+        deletedIdeas,
         addIdea,
         updateIdea,
-        getIdeaById
+        getIdeaById,
+        deleteIdea,
+        canDeleteIdea
       }}
     >
       {children}
@@ -121,5 +217,7 @@ export function IdeaProvider({ children }) {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useIdeas() {
+
   return useContext(IdeaContext);
+
 }

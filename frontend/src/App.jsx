@@ -1,57 +1,79 @@
+
 import {
   Routes,
   Route,
   Navigate
 } from "react-router-dom";
 
+// Common Pages
 import Login from "./pages/common/Login";
 import IdeaDetails from "./pages/common/IdeaDetails";
 
+// Custom Toast
+import { Toaster } from "./components/Toast";
+
+// Layout
 import MainLayout from "./layouts/MainLayout";
 
+// User Pages
 import UserDashboard from "./pages/user/UserDashboard";
 import NewIdea from "./pages/user/NewIdea";
 import MyIdeas from "./pages/user/MyIdeas";
 
+// Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AllIdeas from "./pages/admin/AllIdeas";
 
+// Context
 import { IdeaProvider } from "./context/IdeaContext";
 
+// Styles
 import "./App.css";
+
 
 function UpcomingPage({ title }) {
 
   return (
     <div>
+
       <div className="page-header">
         <h1>{title}</h1>
       </div>
 
       <div className="content-card">
-        <p>This module will be implemented in the next phase.</p>
+        <p>
+          This module will be implemented in the next phase.
+        </p>
       </div>
+
     </div>
   );
 }
+
 
 function App() {
 
   return (
     <IdeaProvider>
 
+      {/* Global Custom Toast Notifications */}
+
+      <Toaster />
+
       <Routes>
 
+        {/* ============================= */}
         {/* Login */}
+        {/* ============================= */}
 
-        <Route path="/" element={<Login />} />
+        <Route
+          path="/"
+          element={<Login />}
+        />
 
+        {/* ============================= */}
         {/* User Panel */}
-
-            <Route
-      path="ideas/:id"
-      element={<IdeaDetails />}
-    />
+        {/* ============================= */}
 
         <Route
           path="/user"
@@ -63,20 +85,35 @@ function App() {
             element={<Navigate to="dashboard" replace />}
           />
 
+          {/* User Dashboard */}
+
           <Route
             path="dashboard"
             element={<UserDashboard />}
           />
+
+          {/* Submit New Idea */}
 
           <Route
             path="new-idea"
             element={<NewIdea />}
           />
 
+          {/* My Ideas */}
+
           <Route
             path="my-ideas"
             element={<MyIdeas />}
           />
+
+          {/* View Idea Details */}
+
+          <Route
+            path="ideas/:id"
+            element={<IdeaDetails />}
+          />
+
+          {/* Accepted Ideas */}
 
           <Route
             path="accepted"
@@ -88,6 +125,8 @@ function App() {
             }
           />
 
+          {/* Rejected Ideas */}
+
           <Route
             path="rejected"
             element={
@@ -98,15 +137,28 @@ function App() {
             }
           />
 
+          {/* On Hold Ideas */}
+
           <Route
-            path="future-scope"
+            path="on-hold"
             element={
               <MyIdeas
-                title="On Hold"
+                title="On Hold Ideas"
                 fixedStatus="On Hold"
               />
             }
           />
+
+          {/* Redirect Old Future Scope URL */}
+
+          <Route
+            path="future-scope"
+            element={
+              <Navigate to="/user/on-hold" replace />
+            }
+          />
+
+          {/* Collaborations */}
 
           <Route
             path="collaborations"
@@ -115,12 +167,16 @@ function App() {
             }
           />
 
+          {/* Progress Tracking */}
+
           <Route
             path="progress"
             element={
               <UpcomingPage title="Progress Tracking" />
             }
           />
+
+          {/* AI Chatbot */}
 
           <Route
             path="chatbot"
@@ -129,12 +185,16 @@ function App() {
             }
           />
 
+          {/* Leaderboard */}
+
           <Route
             path="leaderboard"
             element={
               <UpcomingPage title="Innovation Leaderboard" />
             }
           />
+
+          {/* Notifications */}
 
           <Route
             path="notifications"
@@ -145,33 +205,42 @@ function App() {
 
         </Route>
 
+        {/* ============================= */}
         {/* Admin Panel */}
-
-
+        {/* ============================= */}
 
         <Route
           path="/admin"
           element={<MainLayout role="Admin" />}
         >
 
-              <Route
-        path="ideas/:id"
-        element={<IdeaDetails />}
-      />
           <Route
             index
             element={<Navigate to="dashboard" replace />}
           />
+
+          {/* Admin Dashboard */}
 
           <Route
             path="dashboard"
             element={<AdminDashboard />}
           />
 
+          {/* All Ideas */}
+
           <Route
             path="all-ideas"
             element={<AllIdeas />}
           />
+
+          {/* View and Edit Idea Details */}
+
+          <Route
+            path="ideas/:id"
+            element={<IdeaDetails />}
+          />
+
+          {/* Pending Reviews */}
 
           <Route
             path="pending-reviews"
@@ -183,6 +252,8 @@ function App() {
             }
           />
 
+          {/* Approved Ideas */}
+
           <Route
             path="approved"
             element={
@@ -192,6 +263,8 @@ function App() {
               />
             }
           />
+
+          {/* Rejected Ideas */}
 
           <Route
             path="rejected"
@@ -203,15 +276,28 @@ function App() {
             }
           />
 
+          {/* On Hold Ideas */}
+
           <Route
             path="on-hold"
             element={
               <AllIdeas
-                title="On Hold"
+                title="On Hold Ideas"
                 fixedStatus="On Hold"
               />
             }
           />
+
+          {/* Redirect Old Future Scope URL */}
+
+          <Route
+            path="future-scope"
+            element={
+              <Navigate to="/admin/on-hold" replace />
+            }
+          />
+
+          {/* Idea Collaboration */}
 
           <Route
             path="collaborations"
@@ -220,12 +306,16 @@ function App() {
             }
           />
 
+          {/* Implementation Tracking */}
+
           <Route
             path="progress"
             element={
               <UpcomingPage title="Implementation Tracking" />
             }
           />
+
+          {/* Business Impact */}
 
           <Route
             path="business-impact"
@@ -234,12 +324,16 @@ function App() {
             }
           />
 
+          {/* User Management */}
+
           <Route
             path="users"
             element={
               <UpcomingPage title="User Management" />
             }
           />
+
+          {/* Innovation Leaderboard */}
 
           <Route
             path="leaderboard"
@@ -248,12 +342,16 @@ function App() {
             }
           />
 
+          {/* Notifications */}
+
           <Route
             path="notifications"
             element={
               <UpcomingPage title="Notifications" />
             }
           />
+
+          {/* Audit Trail */}
 
           <Route
             path="audit"
@@ -264,7 +362,9 @@ function App() {
 
         </Route>
 
+        {/* ============================= */}
         {/* Invalid URL */}
+        {/* ============================= */}
 
         <Route
           path="*"

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import toast from "../../components/toast";
 
 import {
   useParams,
@@ -8,7 +9,8 @@ import {
 import {
   ArrowLeft,
   Pencil,
-  Save
+  Save,
+  Trash2
 } from "lucide-react";
 
 import { useIdeas } from "../../context/IdeaContext";
@@ -17,6 +19,8 @@ import {
   evaluationMetrics,
   calculateOverallScore
 } from "../../data/evaluationMetrics";
+
+import DeleteConfirmation from "../../components/DeleteConfirmation";
 
 import "./IdeaDetails.css";
 
@@ -73,7 +77,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
   const navigate = useNavigate();
 
-  const { updateIdea } = useIdeas();
+  const { updateIdea, deleteIdea, canDeleteIdea } = useIdeas();
 
   const [activeTab, setActiveTab] =
     useState("Overview");
@@ -89,7 +93,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
   const [overrideReason, setOverrideReason] =
     useState(idea.overrideReason || "");
 
-  const [message, setMessage] = useState("");
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [error, setError] = useState("");
 
   const aiScores = idea.aiScores;
@@ -132,6 +136,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
       (score) =>
         score !== "" &&
         score !== undefined &&
+        score !== null &&
         Number.isFinite(Number(score)) &&
         Number(score) >= 0 &&
         Number(score) <= 100
@@ -168,10 +173,10 @@ function IdeaDetailsContent({ idea, isAdmin }) {
   const saveIdeaDetails = () => {
 
     setError("");
-    setMessage("");
 
     if (!form.title.trim()) {
       setError("Idea title is mandatory.");
+      toast.error("Idea title is mandatory.");
       return;
     }
 
@@ -225,31 +230,28 @@ function IdeaDetailsContent({ idea, isAdmin }) {
     });
 
     setEditing(false);
-    setMessage("Idea details updated successfully.");
+    toast.success("Changes saved successfully!");
 
   };
 
   const saveEvaluation = (decision) => {
 
     setError("");
-    setMessage("");
-
     if (!validScores) {
-      setError(
-        "AI evaluation must be available and scores must be between 0 and 100."
-      );
+      setError("AI evaluation must be available and scores must be between 0 and 100.");
+      toast.error("AI evaluation must be available and scores must be between 0 and 100.");
       return;
     }
 
     if (idea.evaluationStale) {
-      setError(
-        "This idea has been modified and requires a fresh AI evaluation."
-      );
+      setError("This idea has been modified and requires a fresh AI evaluation.");
+      toast.error("This idea has been modified and requires a fresh AI evaluation.");
       return;
     }
 
     if (hasOverride && !overrideReason.trim()) {
       setError("Please provide an override justification.");
+      toast.error("Please provide an override justification.");
       return;
     }
 
@@ -259,6 +261,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
       !feedback.trim()
     ) {
       setError("Please provide feedback for this decision.");
+      toast.error("Please provide feedback for this decision.");
       return;
     }
 
@@ -327,18 +330,29 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
     });
 
-    setMessage(
+    const decisionMessages = {
+      Approved: "Idea approved successfully!",
+      Rejected: "Idea rejected successfully!",
+      "On Hold": "Idea placed on hold successfully!",
+      "Needs Revision": "Revision requested successfully!",
+      Collaboration: "Collaboration initiated successfully!"
+    };
+
+    toast.success(
       decision
-        ? `Idea status updated to ${decision}.`
-        : "Admin evaluation saved successfully."
+        ? decisionMessages[decision] || "Idea status updated successfully!"
+        : "Admin evaluation saved successfully!"
     );
 
   };
 
   const saveFeedback = () => {
 
+    setError("");
+
     if (!feedback.trim()) {
       setError("Please enter feedback.");
+      toast.error("Please enter feedback.");
       return;
     }
 
@@ -358,8 +372,20 @@ function IdeaDetailsContent({ idea, isAdmin }) {
     });
 
     setError("");
-    setMessage("Feedback saved successfully.");
+    toast.success("Feedback saved successfully!");
 
+  };
+
+  const handleDeleteIdea = () => {
+    if (!deleteIdea(idea.id)) {
+      toast.error("Unable to delete this idea.");
+      setShowDeleteModal(false);
+      return;
+    }
+
+    toast.success("Idea deleted successfully!");
+    setShowDeleteModal(false);
+    navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas", { replace: true });
   };
 
   return (
@@ -400,13 +426,19 @@ function IdeaDetailsContent({ idea, isAdmin }) {
           {idea.status}
         </span>
 
+        {canDeleteIdea(idea) && (
+          <button
+            type="button"
+            className="danger-button"
+            onClick={() => setShowDeleteModal(true)}
+          >
+            <Trash2 size={16} />
+            Delete Idea
+          </button>
+        )}
+
       </div>
 
-      {message && (
-        <div className="success-message" role="status">
-          {message}
-        </div>
-      )}
 
       {error && (
         <div className="error-message" role="alert">
@@ -1066,6 +1098,14 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
         </section>
 
+      )}
+
+      {showDeleteModal && (
+        <DeleteConfirmation
+          idea={idea}
+          onConfirm={handleDeleteIdea}
+          onCancel={() => setShowDeleteModal(false)}
+        />
       )}
 
     </div>
