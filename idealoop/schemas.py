@@ -14,7 +14,7 @@ RiskFlag = Literal[
 Recommendation = Literal["approve", "needs_revision", "park", "merge"]
 Relation = Literal["duplicate", "subset", "complementary", "related_distinct", "unrelated"]
 LINK_RELATIONS = {"duplicate", "subset", "complementary"}
-CRITERIA = ["business_impact", "technical_feasibility", "cost_effort", "innovation", "clarity_completeness", "scalability_reusability"]
+CRITERIA = ["business_impact", "technical_feasibility", "cost_effort", "strategic_alignment", "innovation", "clarity_completeness", "scalability_reusability"]
 
 class Criterion(BaseModel):
     score: int = Field(ge=1, le=5)
@@ -25,6 +25,7 @@ class Scores(BaseModel):
     business_impact: Criterion
     technical_feasibility: Criterion
     cost_effort: Criterion
+    strategic_alignment: Criterion      # NEW
     innovation: Criterion
     clarity_completeness: Criterion
     scalability_reusability: Criterion
@@ -53,18 +54,18 @@ class OverlapReport(BaseModel):
     merge_proposal: Optional[MergeProposal]
 
 class FieldChange(BaseModel):
-    before: Optional[str]
-    after: Optional[str]
     field: str
-    reason: Optional[str]
-
+    before: Optional[str] = None
+    after: Optional[str] = None
+    reason: Optional[str] = None
+    
 # improve-idea
 class Revision(BaseModel):
     title: str = Field(..., max_length=200)
-    description: str = Field(..., max_length=500)
-    expected_impact: str = Field(..., max_length=500)
+    description: str = Field(..., max_length=1500)
+    expected_impact: str = Field(..., max_length=1000)
     change_summary: str = Field(..., max_length=500)
-    changes: List[FieldChange]
+    changes: List[FieldChange] = Field(default_factory=list)
 
 
 class Suggestions(BaseModel):

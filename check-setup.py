@@ -230,6 +230,5 @@ def main():
     print(f"\n{len(results) - len(fails) - len(warns)} passed, {len(warns)} warnings, {len(fails)} failed")
     sys.exit(1 if fails else 0)
 
-
 if __name__ == "__main__":
     main()

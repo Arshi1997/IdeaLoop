@@ -59,9 +59,10 @@ WEIGHTS = json.loads(os.getenv("IDEALOOP_WEIGHTS", "null")) or {
     "business_impact": 0.25,
     "technical_feasibility": 0.20,
     "cost_effort": 0.15,
-    "innovation": 0.10,
-    "clarity_completeness": 0.15,
-    "scalability_reusability": 0.15,
+    "strategic_alignment": 0.15,
+    "clarity_completeness": 0.10,
+    "scalability_reusability": 0.10,
+    "innovation": 0.05,
 }
 
 SIMILAR_TOP_K = 3

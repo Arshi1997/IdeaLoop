@@ -25,6 +25,11 @@ class WorkflowError(ValueError):
 # and the closest unrelated pair 0.15. Re-tune if you change similarity.py or your data.
 FALLBACK_DUPLICATE_SIMILARITY = 0.2
 
+# Which detect-overlaps relations mean "this idea already exists" (warn + offer Join).
+# Other LINK_RELATIONS (subset, complementary, ...) are returned as "related": shown as context,
+# never blocking. Add "subset" here if you also want to warn when the new idea is part of an existing one.
+DUPLICATE_RELATIONS = {"duplicate", "subset"}
+
 
 @contextmanager
 def session():
@@ -85,14 +90,14 @@ def similar_while_typing(db, text: str, k: int = SIMILAR_TOP_K) -> list[dict]:
 
 def check_duplicates(db, data: dict) -> dict:
     """Duplicate check on a draft BEFORE it is saved: stage 1 similarity, then the detect-overlaps
-    playbook. Writes nothing. Returns the existing ideas the AI judged to overlap (LINK_RELATIONS)."""
+    playbook. Writes nothing. Returns "matches" (duplicates: the idea already exists) and "related" (other overlaps)."""
     draft = {"id": "NEW", "title": data["title"], "department": data.get("department"),
              "description": data["description"], "expected_impact": data.get("expected_impact"),
              "status": "Draft", "version": 1}
     pool = [i for i in all_ideas(db) if i["status"] != "Merged"]
     cands = similarity.rank(similarity.idea_text(draft), pool, k=SIMILAR_TOP_K)
     if not cands:
-        return {"matches": [], "candidates": [], "ai_available": True}
+        return {"matches": [], "related": [], "candidates": [], "ai_available": True}
     try:
         report, ver = run_playbook("detect-overlaps", {
             "idea": {k: draft[k] for k in ("id", "title", "department", "description", "expected_impact", "version")},
@@ -105,13 +110,15 @@ def check_duplicates(db, data: dict) -> dict:
                     "relation": "similar",
                     "explanation": "Very similar wording (AI check unavailable; based on text similarity only)."}
                    for c in cands if c["similarity"] >= FALLBACK_DUPLICATE_SIMILARITY]
-        return {"matches": matches, "ai_available": False,
+        return {"matches": matches, "related": [], "ai_available": False,
                 "candidates": [{"id": c["id"], "title": c["title"], "similarity": c["similarity"]} for c in cands]}
     by_id = {c["id"]: c for c in cands}
-    matches = [{"id": p.id, "title": by_id[p.id]["title"], "status": by_id[p.id]["status"],
-                "similarity": by_id[p.id]["similarity"], "relation": p.relation, "explanation": p.explanation}
-               for p in report.pairs if p.id in by_id and p.relation in LINK_RELATIONS]
-    return {"matches": matches, "playbook_version": ver,
+    found = [{"id": p.id, "title": by_id[p.id]["title"], "status": by_id[p.id]["status"],
+              "similarity": by_id[p.id]["similarity"], "relation": p.relation, "explanation": p.explanation}
+             for p in report.pairs if p.id in by_id and p.relation in LINK_RELATIONS]
+    return {"matches": [m for m in found if m["relation"] in DUPLICATE_RELATIONS],          # "already exists"
+            "related": [m for m in found if m["relation"] not in DUPLICATE_RELATIONS],      # overlap, not a copy
+            "playbook_version": ver,
             "candidates": [{"id": c["id"], "title": c["title"], "similarity": c["similarity"]} for c in cands]}
 
 
@@ -128,6 +135,7 @@ def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: st
         if dup["matches"]:
             n = len(dup["matches"])
             return {"status": "possible_duplicate", "idea": None, "matches": dup["matches"],
+                    "related": dup["related"],   # show separately as "Related ideas", no Join button
                     "message": (f"{n} existing idea{'s' if n > 1 else ''} look{'' if n > 1 else 's'} like yours. "
                                 "Join an existing idea, or submit yours anyway if it is different.")}
 
