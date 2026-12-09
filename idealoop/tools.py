@@ -13,7 +13,7 @@ from .db import Comment, Evaluation, Idea, SessionLocal
 def idea_dict(i: Idea) -> dict:
     return {"id": i.id, "title": i.title, "department": i.department, "description": i.description,
             "expected_impact": i.expected_impact, "status": i.status, "parent_id": i.parent_id,
-            "is_initiative": i.is_initiative}
+            "is_initiative": i.is_initiative, "current_version": i.current_version}
 
 
 def all_ideas(db) -> list[dict]:
@@ -36,7 +36,7 @@ def get_idea(idea_id: str) -> str:
         if ev:
             out["latest_evaluation"] = {"overall": ev.overall, "recommendation": ev.recommendation,
                                         "risk_flags": ev.risk_flags, "scores": ev.effective_scores}
-        return json.dumps(out)
+        return json.dumps(out, default=str)
 
 
 def list_ideas(status: str = "") -> str:

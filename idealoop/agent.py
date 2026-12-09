@@ -29,16 +29,22 @@ def make_model():
     if config.PROVIDER == "ollama":
         from agno.models.ollama import Ollama
         return Ollama(id=config.MODEL_ID)
-    from agno.models.anthropic import Claude
-    return Claude(
+    if config.PROVIDER == "groq":
+        from agno.models.groq import Groq
+        return Groq(
+            id=config.MODEL_ID,
+            api_key=config.GROQ_API_KEY,
+            temperature=0,
+            max_tokens=8000,
+        )
+    from agno.models.google import Gemini
+    return Gemini(
         id=config.MODEL_ID,
-        max_tokens=16000,
-        output_config={"effort": config.EFFORT},
-        # If a safety classifier declines, the API retries on a fallback model in the same call.
-        betas=["server-side-fallback-2026-07-01"],
-        request_params={"fallbacks": "default"},
+        api_key=config.GEMINI_API_KEY,
+        temperature=0,
+        max_output_tokens=16000,
+        thinking_level=config.GEMINI_THINKING_LEVEL,
     )
-
 
 def playbook(name: str):
     pb = PLAYBOOKS.get_skill(name)

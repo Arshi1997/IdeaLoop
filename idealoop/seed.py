@@ -2,15 +2,15 @@
 
     python -m idealoop.seed           # load ideas only (no model calls)
     python -m idealoop.seed --ai      # also run evaluate + overlap playbooks on each (~24 model calls)
-    python -m idealoop.seed --reset   # wipe the IdeaLoop tables first
+    python -m idealoop.seed --reset   # wipe the IdeaLoop tables first 
 """
+
 import argparse
 import json
 
 from . import services as s
 from .config import HERE
 from .db import Base, Idea, engine, init_db
-
 
 def main():
     ap = argparse.ArgumentParser()

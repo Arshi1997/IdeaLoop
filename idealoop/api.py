@@ -27,6 +27,8 @@ def call(fn, *args, **kw):
         raise HTTPException(403, str(e))
     except s.WorkflowError as e:
         raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"AI service error: {e}")
 
 
 class Actor(BaseModel):
@@ -83,6 +85,9 @@ class ImpactIn(BaseModel):
     actor: str
     realised: float
     basis: Literal["estimated", "measured"]
+    
+class VersionDecisionIn(Actor):
+    reason: str = ""
 
 
 # ---------- ideas
@@ -123,6 +128,25 @@ def overlaps(idea_id: str):
 def refine(idea_id: str, body: RevisionIn):
     return call(s.refine_idea, idea_id, body.model_dump(exclude={"author"}), body.author)
 
+@router.get("/ideas/{idea_id}/versions", summary="Full history of an idea, including all AI, Employee, reviewer version ")
+def versions(idea_id: str):
+    return call(s.list_versions, idea_id)
+
+@router.get("/ideas/{idea_id}/versions/{version}", summary="One version, It's changes,and it's evaluation")
+def version(idea_id: str, version: int):
+    return call(s.get_version, idea_id, version)
+
+@router.post("/ideas/{idea_id}/improve", summary="Ask the AI for an improved version ")
+def improve(idea_id: str):
+    return call(s.improve_and_save, idea_id, "ai")
+
+@router.post("/ideas/{idea_id}/versions/{version}/accept", summary="make a proposed version the current version, then rescore")
+def accept_version(idea_id: str, version: int, body: VersionDecisionIn):
+    return call(s.accept_version, idea_id, version, body.actor, body.role)
+
+@router.post("/ideas/{idea_id}/versions/{version}/reject", summary="Reject a proposed version")
+def reject_version(idea_id: str, version: int, body: VersionDecisionIn):
+    return call(s.reject_version, idea_id, version, body.actor, body.role, body.reason)
 
 @router.get("/ideas/{idea_id}/discussion-summary", summary="AI committee summary (advisory)")
 def summary(idea_id: str):

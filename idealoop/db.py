@@ -1,8 +1,8 @@
 """IdeaLoop tables. Everything a human or the AI changes leaves an AuditEvent."""
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine
 
 from .config import DB_URL
 
@@ -30,6 +30,7 @@ class Idea(Base):
     owner = Column(String)
     reviewer = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
+    current_version = Column(Integer, default=1)  # the version number of the current accepted revision
 
 
 class Evaluation(Base):
@@ -47,7 +48,24 @@ class Evaluation(Base):
     suggestions = Column(JSON)
     playbook_version = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
+    idea_version = Column(Integer)  # the version of the idea that was evaluated (0 for the original submission, 1+ for revisions)
 
+class IdeaVersion(Base):
+    __tablename__ = "il_idea_version"
+    id = Column(Integer, primary_key=True)
+    idea_id = Column(String, ForeignKey("il_idea.id"), index=True)
+    version = Column(Integer)
+    based_on = Column(Integer)  # the version this one was based on
+    title = Column(String)
+    description = Column(Text)
+    expected_impact = Column(Text)
+    change_summary = Column(Text)
+    changes = Column(JSON)        # record of what changed in this version
+    created_by = Column(String)   # who created it
+    created_at = Column(DateTime(timezone=True), default=now)
+    status = Column(String, default="pending")   # pending | accepted | rejected
+    source = Column(String, default="employee")  # employee | ai | reviewer
+    __table_args__ = (UniqueConstraint("idea_id", "version", name="uq_idea_version"),)
 
 class ScoreOverride(Base):
     __tablename__ = "il_score_override"
@@ -78,7 +96,7 @@ class MergeProposal(Base):
     parent_title = Column(String)
     parent_summary = Column(Text)
     why = Column(Text)
-    status = Column(String, default="proposed")   # proposed | accepted | rejected | superseded
+    status = Column(String, default="proposed")   # proposed | accepted | rejected 
     parent_id = Column(String)
     decided_by = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)

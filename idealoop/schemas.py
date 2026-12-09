@@ -1,9 +1,10 @@
 """Structured outputs, one per playbook. A playbook's `metadata.output_schema` names its class here."""
+
 from __future__ import annotations
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 Confidence = Literal["low", "medium", "high"]
 RiskFlag = Literal[
@@ -13,29 +14,26 @@ RiskFlag = Literal[
 Recommendation = Literal["approve", "needs_revision", "park", "merge"]
 Relation = Literal["duplicate", "subset", "complementary", "related_distinct", "unrelated"]
 LINK_RELATIONS = {"duplicate", "subset", "complementary"}
-CRITERIA = ["feasibility", "impact", "cost_effort", "strategic_alignment"]
+CRITERIA = ["business_impact", "technical_feasibility", "cost_effort", "innovation", "clarity_completeness", "scalability_reusability"]
 
-
-# evaluate-idea
 class Criterion(BaseModel):
-    score: int
+    score: int = Field(ge=1, le=5)
     rationale: str
-    confidence: Confidence
-
+    confidence: Confidence = "medium"
 
 class Scores(BaseModel):
-    feasibility: Criterion
-    impact: Criterion
+    business_impact: Criterion
+    technical_feasibility: Criterion
     cost_effort: Criterion
-    strategic_alignment: Criterion
-
+    innovation: Criterion
+    clarity_completeness: Criterion
+    scalability_reusability: Criterion
 
 class Evaluation(BaseModel):
     scores: Scores
+    risk_flags: List[RiskFlag] = Field(default_factory=list)
     recommendation: Recommendation
-    risk_flags: List[RiskFlag]
-
-
+    
 # detect-overlaps
 class PairJudgement(BaseModel):
     id: str
@@ -54,12 +52,19 @@ class OverlapReport(BaseModel):
     pairs: List[PairJudgement]
     merge_proposal: Optional[MergeProposal]
 
+class FieldChange(BaseModel):
+    before: Optional[str]
+    after: Optional[str]
+    field: str
+    reason: Optional[str]
 
 # improve-idea
 class Revision(BaseModel):
-    title: str
-    description: str
-    expected_impact: str
+    title: str = Field(..., max_length=200)
+    description: str = Field(..., max_length=500)
+    expected_impact: str = Field(..., max_length=500)
+    change_summary: str = Field(..., max_length=500)
+    changes: List[FieldChange]
 
 
 class Suggestions(BaseModel):
