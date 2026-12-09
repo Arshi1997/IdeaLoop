@@ -20,7 +20,7 @@ Stop the committee funding the same thing twice, and turn three half-ideas into 
 ## Steps
 1. For each candidate, compare the **problem** first, then the **solution**, then the **users**.
 2. Classify the pair:
-   - `duplicate`: same problem and essentially the same solution. A different tool (Slack vs Teams) or wording does not make it different.
+   - `duplicate`: same problem and essentially the same solution. A change in tool choice or wording alone does not make it different.
    - `subset`: one idea's solution is contained inside the other's broader solution.
    - `complementary`: same problem area; the ideas would combine well into one initiative.
    - `related_distinct`: related workflows with different scope. For optional collaboration, distinguish related work from unrelated work. A database migration reviewer, a SQL query reviewer, and a database schema optimizer may share a database review or optimization workflow while addressing different problems. Classify them as complementary if the descriptions show a clear combined scope, or related_distinct if they share a work area but keep distinct scopes.
@@ -30,10 +30,10 @@ Stop the committee funding the same thing twice, and turn three half-ideas into 
    - `parent_title`: a neutral title for the combined initiative.
    - `parent_summary`: two or three sentences covering the union of the good parts.
    - `child_ids`: the idea plus every linked candidate.
-   - `why`: one sentence on what the merged version gains (for example "booking UX from 001/002 plus CI enforcement and cost savings from 003").
+   - `why`: one sentence describing the complementary strengths the merged version combines.
    Otherwise set `merge_proposal` to null.
 
 ## Guardrails
-- Sharing a department or the words "QA", "staging" or "database" is not overlap. Two DBA ideas that solve different problems are `related_distinct`.
+- Shared departments or terminology alone are not evidence of overlap. Classify ideas according to the actual problems and scope described.
 - Do not rank the people; credit every contributor in the proposal.
 - Do not merge anything yourself. A reviewer accepts or rejects the proposal.

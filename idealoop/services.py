@@ -916,7 +916,7 @@ def _open_proposal(db, idea_id: str):
 
 
 def ensure_v1(db, idea, author: str | None = None):
-    """v1 = the idea's text as first saved. Called by submit_idea, seed.py, and lazily for merged initiatives."""
+    """v1 = the idea's text as first saved. Called by submit_idea and lazily for merged initiatives."""
     v1 = db.query(IdeaVersion).filter_by(idea_id=idea.id, version=1).first()
     if v1:
         return v1

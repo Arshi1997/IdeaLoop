@@ -6,7 +6,7 @@ One agent, one playbook per function. The AI recommends; people decide; code enf
 |---|---|---|---|
 | Evaluation & scoring | `playbooks/evaluate-idea` | 4 criteria, 1-5, rationale + confidence, risk flags, recommendation | Reviewer overrides a score (logged with reason) |
 | Duplicate detection | `playbooks/detect-overlaps` | Pair verdicts (duplicate / subset / complementary / related_distinct / unrelated) + merge proposal | Reviewer accepts the merge; all contributors stay credited |
-| Improvement suggestions | `playbooks/improve-idea` | MVP scope, edge cases, risks, metrics, suggested rewrite | Author accepts the rewrite; idea is rescored (e.g. 2.15 -> 3.85) |
+| Improvement suggestions | `playbooks/improve-idea` | MVP scope, edge cases, risks, metrics, suggested rewrite | Author accepts the rewrite; idea is rescored |
 | Review workflow | `playbooks/review-discussion` | Committee summary + advisory decision | Only reviewers/committee move status |
 | Execution & impact | `playbooks/plan-execution` | Milestones + planned impact metrics | Owner confirms; realised impact tagged estimated or measured |
 
@@ -19,16 +19,15 @@ One agent, one playbook per function. The AI recommends; people decide; code enf
 Status flow: `Submitted -> Under Review -> Approved | Needs Revision | Rejected`, `Approved -> In Progress -> Delivered`, `Needs Revision -> Submitted` (after revision), open ideas `-> Merged`.
 
 ## Run
+
 ```
-ant auth login                      # or set ANTHROPIC_API_KEY
-python -m idealoop.seed --reset     # load the 8 sample ideas (add --ai to evaluate them too)
 python main.py                      # API at http://127.0.0.1:8000/docs, agent in AgentOS
-python idealoop/evals/run_evals.py  # "Our AI got N/8 as expected" + evals/out/report.html
 ```
-Settings (env): `IDEALOOP_MODEL` (default `claude-opus-5-5`), `IDEALOOP_EFFORT` (default `medium`), `IDEALOOP_DB_URL` (default local SQLite), `IDEALOOP_WEIGHTS` (JSON), `IDEALOOP_PROVIDER=ollama` for the local model. Configure initial Admin access with `IDEALOOP_ADMIN_EMAIL` and `IDEALOOP_ADMIN_PASSWORD`. Evaluation case data is used only by the AI evaluation harness and is not loaded by application startup.
+
+Settings (env): `IDEALOOP_PROVIDER` selects `gemini` (default), `groq`, or `ollama`. Their default models are `gemini-3.5-flash-lite`, `llama-3.3-70b-versatile`, and `llama3.1:8b`, respectively. `IDEALOOP_MODEL` overrides the selected model; Gemini fallback models can be overridden with `IDEALOOP_FALLBACK_MODELS`. Set the matching API key for Gemini or Groq; Ollama uses a local model. `IDEALOOP_EFFORT` controls Gemini's thinking level, `IDEALOOP_DB_URL` selects the database (SQLite by default), and `IDEALOOP_WEIGHTS` overrides the scoring weights. Configure initial Admin access with `IDEALOOP_ADMIN_EMAIL` and `IDEALOOP_ADMIN_PASSWORD`.
 
 ## Changing a playbook
-Edit its `SKILL.md`, bump `metadata.version`, then rerun the evals. Each evaluation stores the playbook version that produced it.
+Edit its `SKILL.md` and bump `metadata.version`.
 
 ## Responsible AI
 - Only idea text goes to the model. Submitter names are never sent; comment authors' names are sent only to the discussion summary, to attribute positions.

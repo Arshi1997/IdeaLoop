@@ -29,7 +29,7 @@ One idea: title, department, description, expected impact. Judge only this text.
 | 3 | Doable with some unknowns or integrations | Plausible benefit, partly quantified | A few weeks, modest spend | Indirect fit |
 | 1 | Unclear how it would be built | No measurable benefit stated | Large budget or long programme | Unrelated to business priorities |
 
-Reward quantified impact ("saves ~5 hours/week across 4 squads"). Do not reward confident wording without numbers.
+Reward quantified, credible impact. Do not reward confident wording without evidence.
 
 ## Risk flags
 - `privacy_pii`: reads, stores or moves personal data (emails, leave, IDs) in a way that creates privacy or consent risk.

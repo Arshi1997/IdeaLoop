@@ -1,7 +1,7 @@
 """The IdeaLoop agent. Every AI task runs one playbook from idealoop/playbooks/<name>/SKILL.md.
 
 run_playbook(): the agent configured by exactly one playbook - its instructions, only its
-allowed tools, and its output schema. Used by the API and the evals, so runs are repeatable.
+allowed tools, and its output schema. Used by the API for consistent AI behavior.
 
 copilot: the same agent in chat form for AgentOS. It sees every playbook (Agno Skills) and
 runs tasks through action tools, each of which calls run_playbook.
@@ -149,7 +149,7 @@ def evaluate_idea(idea_id: str) -> str:
     """Run the evaluate-idea playbook on an idea and save the result.
 
     Args:
-        idea_id: The idea id, e.g. "IDEA-008".
+        idea_id: The ID of an existing idea.
     """
     from .services import evaluate_and_save, evaluation_view, session
     with session() as db:

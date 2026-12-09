@@ -50,11 +50,11 @@ if PROVIDER == "groq" and not GROQ_API_KEY:
 # Map EFFORT to Gemini's thinking_level
 GEMINI_THINKING_LEVEL = {"low": "low", "medium": "medium", "high": "high"}.get(EFFORT, "medium")
 
-# SQLite file by default so the demo runs anywhere; point at Postgres with
+# SQLite file by default; point at Postgres with
 # IDEALOOP_DB_URL=postgresql://user:pass@localhost:5432/postgres
 DB_URL = os.getenv("IDEALOOP_DB_URL", f"sqlite:///{HERE / 'idealoop.db'}")
 
-# Rubric weights (configurable). Keep in sync with evals/eval_set.json when you change them.
+# Rubric weights (configurable).
 WEIGHTS = json.loads(os.getenv("IDEALOOP_WEIGHTS", "null")) or {
     "business_impact": 0.25,
     "technical_feasibility": 0.20,

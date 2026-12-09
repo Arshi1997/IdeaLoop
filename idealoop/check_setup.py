@@ -11,7 +11,6 @@ import argparse
 import importlib
 import importlib.util
 import inspect
-import json
 import math
 import sys
 import time
@@ -70,29 +69,7 @@ def check_config():
               f"{config.GEMINI_THINKING_LEVEL!r}")
 
 
-# ------------------------------------------------------------------ 2. evals
-def check_evals():
-    print("\n== Eval set ==")
-    path = config.HERE / "evals" / "eval_set.json"
-    if not path.exists():
-        check("evals/eval_set.json exists", None, f"not found at {path}")
-        return
-    try:
-        data = json.loads(path.read_text())
-    except Exception as e:
-        check("evals/eval_set.json is valid JSON", False, str(e))
-        return
-    weights = data.get("weights") if isinstance(data, dict) else None
-    if weights is None:
-        check("Eval set weights match config", None, "no top-level 'weights' key in eval_set.json; check by hand")
-        return
-    diff = {k: (config.WEIGHTS.get(k), weights.get(k)) for k in set(config.WEIGHTS) | set(weights)
-            if not math.isclose(config.WEIGHTS.get(k, -1), weights.get(k, -2), abs_tol=1e-6)}
-    check("Eval set weights match config", not diff,
-          "mismatch (config, evals): " + json.dumps(diff) if diff else "")
-
-
-# ------------------------------------------------------------------ 3. code + packages
+# ------------------------------------------------------------------ 2. code + packages
 def check_code():
     print("\n== Code and packages ==")
     try:
@@ -130,7 +107,7 @@ def check_code():
     return agent_mod
 
 
-# ------------------------------------------------------------------ 4. playbooks
+# ------------------------------------------------------------------ 3. playbooks
 def check_playbooks(agent_mod):
     print("\n== Playbooks ==")
     if agent_mod is None:
@@ -161,7 +138,7 @@ def check_playbooks(agent_mod):
         check(f"Playbook '{name}'", status, "; ".join(problems))
 
 
-# ------------------------------------------------------------------ 5. live model
+# ------------------------------------------------------------------ 4. live model
 def ping(provider, model_id):
     """One tiny structured call to the provider. Returns (ok, detail)."""
     from pydantic import BaseModel
@@ -219,7 +196,6 @@ def main():
 
     print(f"IdeaLoop setup check  (provider={config.PROVIDER}, model={config.MODEL_ID})")
     check_config()
-    check_evals()
     agent_mod = check_code()
     check_playbooks(agent_mod)
     if not args.offline:

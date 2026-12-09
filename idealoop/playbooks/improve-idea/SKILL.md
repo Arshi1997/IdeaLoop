@@ -10,7 +10,7 @@ metadata:
 # Playbook: Improve an idea
 
 ## Purpose
-Turn a raw idea into one a committee can approve, and close the loop: the refined version is rescored and the change (for example 2.1 -> 3.8) is shown.
+Turn a raw idea into one a committee can approve, and close the loop: the refined version is rescored and the changes are shown.
 
 ## Input
 - `idea`: the current text.
@@ -21,11 +21,11 @@ Turn a raw idea into one a committee can approve, and close the loop: the refine
 2. Tools are optional and slow; skip them unless they change your answer. If you need related work, call `find_similar_ideas` with the idea id. If a related idea already covers part of the scope, say so in `mvp_scope` instead of duplicating it. Call `get_idea` only if you need a related idea's full text.
 3. `mvp_scope`: the smallest version that proves value in 4-8 weeks - one team, one system, one measurable outcome. Name what is out of scope.
 4. `edge_cases`: 2-5 concrete situations the design must handle.
-5. `risks`: 2-5 risks with a mitigation each, written as "risk -> mitigation". If the idea touches personal data, the first risk must be the privacy one, and the mitigation must minimise data (for example "use calendar status only, never email bodies").
+5. `risks`: 2-5 risks with a mitigation each, written as "risk -> mitigation". If the idea touches personal data, the first risk must be the privacy one, and the mitigation must minimise the personal data collected and retained.
 6. `success_metrics`: 2-4 metrics, each with a baseline-to-target and how it is measured ("PR review turnaround: 2 days -> 1.2 days, from Git timestamps").
 7. `suggested_revision`: rewrite title, description and expected impact applying your MVP scope and metrics. Keep the author's intent and voice. Use placeholders like "[baseline]" for numbers you cannot know; never invent them as facts.
    - Length limits (hard): title under 120 characters, description under 1200, expected_impact under 400.
-   - `change_summary`: one sentence saying what changed and why (for example "Scoped to the billing module and added coverage and defect targets").
+   - `change_summary`: one sentence saying what changed and why.
    - `changes`: one entry per field you changed, with `field` (title, description or expected_impact), `before`, `after` and a short `reason`. Leave out fields you did not change.
 
 ## Guardrails

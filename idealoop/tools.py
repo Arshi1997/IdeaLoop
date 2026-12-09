@@ -25,7 +25,7 @@ def get_idea(idea_id: str) -> str:
     """Get one idea's full text, status, latest AI evaluation and comment count.
 
     Args:
-        idea_id: The idea id, for example "IDEA-003".
+        idea_id: The ID of an existing idea.
     """
     with session_scope() as db:
         i = db.get(Idea, idea_id)

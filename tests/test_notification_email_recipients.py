@@ -28,7 +28,7 @@ class NotificationEmailRecipientTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"IDEALOOP_ADMIN_EMAIL": "rajkumar87901311@gmail.com"}):
             with patch("idealoop.services.send_email") as send_email:
-                notify(db, "IDEA-1", "Idea submitted.")
+                notify(db, "test-idea", "Idea submitted.")
 
         self.assertEqual(
             [call.args[0] for call in send_email.call_args_list],
