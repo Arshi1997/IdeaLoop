@@ -1,0 +1,23 @@
+.organization-settings-page { max-width:1180px; margin:0 auto; }
+.organization-settings-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr); align-items:start; gap:18px; }
+.org-manager-card { min-width:0; }
+.org-manager-card .section-header { justify-content:flex-start; }
+.org-manager-card .section-header h2 { margin-bottom:4px; }
+.org-section-icon { width:42px; height:42px; display:grid; place-items:center; flex:0 0 42px; border-radius:14px; background:#fff0df; color:#c97538; }
+.org-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.org-form-grid .field { min-width:0; font-size:12px; font-weight:650; }
+.org-form-grid .field input,.org-form-grid .field select,.org-project-form .field input { min-width:0; width:100%; padding:11px; border:1px solid #e6ded4; border-radius:10px; background:#fffdf9; }
+.org-form-grid .org-submit { grid-column:1/-1; justify-self:start; }
+.org-list-heading { display:flex; align-items:center; justify-content:space-between; margin:23px 0 10px; padding-top:16px; border-top:1px solid #f0ece6; color:#5c554d; font-size:12px; font-weight:750; }
+.org-list-heading span { display:grid; min-width:25px; height:25px; place-items:center; border-radius:99px; background:#fff1e2; color:#b66835; font-size:11px; }
+.org-people-list,.org-project-list { display:grid; gap:8px; max-height:300px; overflow:auto; list-style:none; }
+.org-people-list li { display:flex; align-items:center; gap:10px; padding:9px; border-radius:11px; background:#fbf9f6; }
+.org-people-list li > span:last-child { min-width:0; display:grid; gap:3px; }.org-people-list strong,.org-project-list strong { overflow-wrap:anywhere; color:#504940; font-size:12px; }.org-people-list small { color:#938a80; font-size:10px; }
+.org-avatar { width:34px; height:34px; display:grid; flex:0 0 34px; place-items:center; border:1px solid #f2dfca; border-radius:12px; background:#fff1e3; color:#b96935; font-size:10px; font-weight:800; }
+.org-project-form { display:flex; align-items:flex-end; gap:9px; }.org-project-form .field { flex:1; min-width:0; font-size:12px; font-weight:650; }.org-project-form .primary-button { flex:0 0 auto; white-space:nowrap; }
+.org-project-list li { display:flex; align-items:center; gap:9px; padding:11px; border:1px solid #f0ece6; border-radius:11px; background:#fffdf9; }.org-project-dot { width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:#e89255; box-shadow:0 0 0 4px #fceddf; }
+.org-notice { margin:0 0 14px; padding:12px 15px; border:1px solid #e8d5c1; border-radius:11px; background:#fff7ee; color:#8e582f; font-size:13px; }
+.idea-assignment-card .form-grid { align-items:start; }.assignment-label { color:#514a42; font-size:13px; font-weight:750; }.assignment-choice-list { display:grid; max-height:260px; gap:7px; overflow:auto; padding:4px; }.assignment-choice-list label { display:flex; align-items:center; gap:9px; padding:9px 10px; border:1px solid #eee9e2; border-radius:10px; background:#fffdf9; color:#5d564e; cursor:pointer; font-size:12px; }.assignment-choice-list label:has(input:checked) { border-color:#ebc19e; background:#fff5eb; }.assignment-choice-list input { accent-color:#e88543; }.assignment-choice-list small { display:block; margin-top:2px; color:#978e84; }.idea-owner-edit-badge { padding:6px 10px; border-radius:999px; background:#edf7ef; color:#448352; font-size:10px; font-weight:750; white-space:nowrap; }
+.char-limit { align-self:flex-end; color:#938b82; font-size:10px; }
+@media(max-width:850px) { .organization-settings-grid { grid-template-columns:1fr; } }
+@media(max-width:520px) { .org-form-grid { grid-template-columns:1fr; }.org-project-form { align-items:stretch; flex-direction:column; }.org-project-form .primary-button { align-self:flex-start; }.idea-assignment-card .section-header { align-items:flex-start; flex-direction:column; } }

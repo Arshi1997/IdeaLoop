@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import sampleUsers from "../../data/sampleUsers";
+import { useIdeas } from "../../context/IdeaContext";
 import {
   Lightbulb,
   Mail,
@@ -14,6 +14,7 @@ import "./Login.css";
 function Login() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const { users } = useIdeas();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,7 +26,7 @@ function Login() {
 
     setError("");
 
-    const user = sampleUsers.find(
+    const user = users.find(
       (user) =>
         user.email.toLowerCase() === email.trim().toLowerCase() &&
         user.password === password &&

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
@@ -10,17 +11,14 @@ function AllIdeas({
 }) {
 
   const { ideas } = useIdeas();
+  const [searchParams] = useSearchParams();
 
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [status, setStatus] = useState(searchParams.get("status") || "All");
   const [sort, setSort] = useState("default");
 
   const filteredIdeas = ideas
     .filter((idea) => {
-
-      if (idea.status === "Draft") {
-        return false;
-      }
 
       const matchesSearch =
         `${idea.id} ${idea.title} ${idea.submittedBy} ${idea.department}`
@@ -30,9 +28,10 @@ function AllIdeas({
       const selectedStatus =
         fixedStatus === "All" ? status : fixedStatus;
 
-      const matchesStatus =
-        selectedStatus === "All" ||
-        idea.status === selectedStatus;
+      const matchesStatus = selectedStatus === "All" ||
+        (selectedStatus === "Implemented"
+          ? idea.progress === 100
+          : idea.status === selectedStatus);
 
       return matchesSearch && matchesStatus;
     })
@@ -84,12 +83,14 @@ function AllIdeas({
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="All">All Status</option>
+              <option>Draft</option>
               <option>Under Review</option>
               <option>Approved</option>
               <option>Rejected</option>
               <option>Collaboration</option>
               <option>On Hold</option>
               <option>Needs Revision</option>
+              <option>Implemented</option>
             </select>
           )}
 

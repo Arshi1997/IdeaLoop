@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
@@ -12,9 +12,10 @@ function MyIdeas({
 
   const { ideas } = useIdeas();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [status, setStatus] = useState(searchParams.get("status") || "All");
   const [sort, setSort] = useState("default");
 
   const email = sessionStorage.getItem("email");
@@ -32,9 +33,10 @@ function MyIdeas({
       const selectedStatus =
         fixedStatus === "All" ? status : fixedStatus;
 
-      const matchesStatus =
-        selectedStatus === "All" ||
-        idea.status === selectedStatus;
+      const matchesStatus = selectedStatus === "All" ||
+        (selectedStatus === "Implemented"
+          ? idea.progress === 100
+          : idea.status === selectedStatus);
 
       return (
         matchesUser &&
@@ -107,6 +109,7 @@ function MyIdeas({
               <option>Collaboration</option>
               <option>On Hold</option>
               <option>Needs Revision</option>
+              <option>Implemented</option>
             </select>
           )}
 

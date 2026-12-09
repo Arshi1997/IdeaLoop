@@ -29,7 +29,7 @@ const sampleIdeas = [
     department: "DevOps",
     version: "1.0",
     score: 82,
-    status: "O",
+    status: "On Hold",
     progress: 0
   },
   {
@@ -136,6 +136,7 @@ const updatedIdeas = sampleIdeas.map((idea, index) => {
     risks: idea.risks || "",
 
     aiScores: aiScores,
+    aiScoresAreMock: true,
     adminScores: null,
 
     score: overallScore,

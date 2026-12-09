@@ -23,6 +23,10 @@ import MyIdeas from "./pages/user/MyIdeas";
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AllIdeas from "./pages/admin/AllIdeas";
+import ProgressTracking from "./pages/common/ProgressTracking";
+import AIChatbotLanding from "./pages/user/AIChatbotLanding";
+import Leaderboard from "./pages/common/Leaderboard";
+import OrganizationSettings from "./pages/admin/OrganizationSettings";
 
 // Context
 import { IdeaProvider } from "./context/IdeaContext";
@@ -113,48 +117,16 @@ function App() {
             element={<IdeaDetails />}
           />
 
-          {/* Accepted Ideas */}
-
-          <Route
-            path="accepted"
-            element={
-              <MyIdeas
-                title="Accepted Ideas"
-                fixedStatus="Approved"
-              />
-            }
-          />
-
-          {/* Rejected Ideas */}
-
-          <Route
-            path="rejected"
-            element={
-              <MyIdeas
-                title="Rejected Ideas"
-                fixedStatus="Rejected"
-              />
-            }
-          />
-
-          {/* On Hold Ideas */}
-
-          <Route
-            path="on-hold"
-            element={
-              <MyIdeas
-                title="On Hold Ideas"
-                fixedStatus="On Hold"
-              />
-            }
-          />
+          <Route path="accepted" element={<Navigate to="/user/my-ideas?status=Approved" replace />} />
+          <Route path="rejected" element={<Navigate to="/user/my-ideas?status=Rejected" replace />} />
+          <Route path="on-hold" element={<Navigate to="/user/my-ideas?status=On%20Hold" replace />} />
 
           {/* Redirect Old Future Scope URL */}
 
           <Route
             path="future-scope"
             element={
-              <Navigate to="/user/on-hold" replace />
+              <Navigate to="/user/my-ideas?status=On%20Hold" replace />
             }
           />
 
@@ -172,7 +144,7 @@ function App() {
           <Route
             path="progress"
             element={
-              <UpcomingPage title="Progress Tracking" />
+              <ProgressTracking role="User" />
             }
           />
 
@@ -181,7 +153,7 @@ function App() {
           <Route
             path="chatbot"
             element={
-              <UpcomingPage title="AI Chatbot" />
+              <AIChatbotLanding />
             }
           />
 
@@ -190,7 +162,7 @@ function App() {
           <Route
             path="leaderboard"
             element={
-              <UpcomingPage title="Innovation Leaderboard" />
+              <Leaderboard role="User" />
             }
           />
 
@@ -311,7 +283,7 @@ function App() {
           <Route
             path="progress"
             element={
-              <UpcomingPage title="Implementation Tracking" />
+              <ProgressTracking role="Admin" />
             }
           />
 
@@ -328,9 +300,7 @@ function App() {
 
           <Route
             path="users"
-            element={
-              <UpcomingPage title="User Management" />
-            }
+            element={<OrganizationSettings />}
           />
 
           {/* Innovation Leaderboard */}
@@ -338,7 +308,7 @@ function App() {
           <Route
             path="leaderboard"
             element={
-              <UpcomingPage title="Innovation Leaderboard" />
+              <Leaderboard role="Admin" />
             }
           />
 

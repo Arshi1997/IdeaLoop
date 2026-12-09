@@ -28,7 +28,7 @@
 
 .score-card h2 {
   font-size: 28px;
-  color: #2563eb;
+  color: #e88543;
 }
 
 .details-tabs {
@@ -50,8 +50,8 @@
 }
 
 .details-tabs button.active {
-  color: #2563eb;
-  border-bottom-color: #2563eb;
+  color: #d87332;
+  border-bottom-color: #e88543;
   font-weight: 600;
 }
 
@@ -65,6 +65,105 @@
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.idea-evaluation-chart {
+  margin-top: 30px;
+  padding-top: 26px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.idea-evaluation-chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.idea-evaluation-chart-header h3 {
+  margin-bottom: 5px;
+  font-size: 17px;
+}
+
+.idea-evaluation-chart-header p {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.mock-score-badge {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.idea-metric-head,
+.idea-metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 18px;
+}
+
+.idea-metric-head {
+  padding: 10px 12px;
+  border-radius: 8px 8px 0 0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.idea-metric-row {
+  min-height: 62px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.idea-metric-row > strong {
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.idea-metric-score {
+  display: grid;
+  gap: 7px;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.idea-metric-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: #e9eef5;
+  background-image: linear-gradient(to right, #ffffff 1px, transparent 1px);
+  background-size: 25% 100%;
+}
+
+.idea-metric-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.idea-metric-track.ai > span {
+  background: linear-gradient(90deg, #60a5fa, #2563eb);
+}
+
+.idea-metric-track.admin > span {
+  background: linear-gradient(90deg, #a78bfa, #7c3aed);
 }
 
 /* Evaluation Table */
@@ -270,6 +369,13 @@
 
   .details-tabs {
     gap: 15px;
+  }
+
+  .idea-metric-head,
+  .idea-metric-row {
+    grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-inline: 8px;
   }
 
   .decision-button {

@@ -3,12 +3,13 @@ import { useState } from "react";
 
 import {
   Eye,
+  Pencil,
   Trash2
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
 
-import toast from "./toast";
+import toast from "./toastService";
 
 import { useIdeas } from "../context/IdeaContext";
 
@@ -24,7 +25,8 @@ function IdeaTable({
 
   const {
     deleteIdea,
-    canDeleteIdea
+    canDeleteIdea,
+    canEditIdea
   } = useIdeas();
 
   const [selectedIdea, setSelectedIdea] =
@@ -43,6 +45,10 @@ function IdeaTable({
 
     navigate(`/${role}/ideas/${idea.id}`);
 
+  };
+
+  const handleEdit = (idea) => {
+    navigate(`/${role}/ideas/${idea.id}?edit=true`);
   };
 
   const handleDelete = (idea) => {
@@ -197,6 +203,19 @@ function IdeaTable({
                       <Eye size={16} />
                       View
                     </button>
+
+                    {canEditIdea(idea) && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => handleEdit(idea)}
+                        title="Edit Draft"
+                        aria-label={`Edit ${idea.title}`}
+                      >
+                        <Pencil size={16} />
+                        Edit
+                      </button>
+                    )}
 
                     {/* Delete Idea */}
 

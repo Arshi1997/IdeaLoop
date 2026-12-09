@@ -1,15 +1,27 @@
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useIdeas } from "../../context/IdeaContext";
-import toast from "../../components/toast";
+import toast from "../../components/toastService";
+import AIAnalysisModal from "../../components/AIAnalysisModal";
+import { calculateOverallScore, mockAiScores } from "../../data/evaluationMetrics";
+import { categoryOptions, departmentOptions } from "../../data/ideaOptions";
 
 function NewIdea() {
 
   const navigate = useNavigate();
   const { addIdea } = useIdeas();
+  const [analysisIdea, setAnalysisIdea] = useState(null);
 
   const [error, setError] = useState("");
+  const email = sessionStorage.getItem("email");
+  const userName = sessionStorage.getItem("name") ||
+    (email ? email.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Innovator");
+
+  const closeAnalysis = useCallback(() => {
+    setAnalysisIdea(null);
+    navigate("/user/my-ideas");
+  }, [navigate]);
 
   const [form, setForm] = useState({
     title: "",
@@ -71,11 +83,11 @@ const saveIdea = (status) => {
     },
     {
       key: "effort",
-      label: "Estimated Effort"
+      label: "Estimated Effort (hours)"
     },
     {
       key: "timeline",
-      label: "Implementation Timeline"
+      label: "Implementation Timeline (days)"
     }
   ];
 
@@ -90,6 +102,16 @@ const saveIdea = (status) => {
   const missingFields = requiredFields.filter(
     (field) => !form[field.key]?.trim()
   );
+
+  if (status !== "Draft") {
+    const invalidQuantity = ["effort", "timeline"].find((key) => !Number.isInteger(Number(form[key])) || Number(form[key]) < 1 || Number(form[key]) > 99999);
+    if (invalidQuantity) {
+      const label = invalidQuantity === "effort" ? "Estimated effort must be a whole number of hours between 1 and 99,999." : "Implementation timeline must be a whole number of days between 1 and 99,999.";
+      setError(label);
+      toast.error(label);
+      return;
+    }
+  }
 
   if (missingFields.length > 0) {
 
@@ -109,9 +131,9 @@ const saveIdea = (status) => {
     return;
   }
 
-  const email = sessionStorage.getItem("email");
+  const currentEmail = sessionStorage.getItem("email");
 
-  if (!email) {
+  if (!currentEmail) {
 
     setError("Session expired. Please login again.");
 
@@ -123,15 +145,18 @@ const saveIdea = (status) => {
   const newIdea = {
     ...form,
 
-    id: `IDEA-${crypto.randomUUID().slice(0, 8)}`,
+    id: `IDEA-${globalThis.crypto?.randomUUID?.()?.slice(0, 8) ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`}`,
 
-    email: email,
+    email: currentEmail,
 
-    submittedBy: email.split("@")[0],
+    submittedBy: currentEmail.split("@")[0],
 
     version: "1.0",
 
-    score: null,
+    score: status === "Draft" ? null : calculateOverallScore(mockAiScores),
+
+    aiScores: status === "Draft" ? null : { ...mockAiScores },
+    aiScoresAreMock: status !== "Draft",
 
     status: status,
 
@@ -140,21 +165,23 @@ const saveIdea = (status) => {
     submittedDate: new Date().toISOString()
   };
 
-  addIdea(newIdea);
+  try {
+    addIdea(newIdea);
+  } catch (saveError) {
+    console.error("Idea submission failed", saveError);
+    setError("Your idea could not be saved. Please try again.");
+    toast.error("Unable to save your idea. Please try again.");
+    return;
+  }
 
   // Display success toast
 
   if (status === "Draft") {
-
     toast.success("Draft saved successfully!");
-
+    navigate("/user/my-ideas");
   } else {
-
-    toast.success("Idea submitted successfully!");
-
+    setAnalysisIdea(newIdea);
   }
-
-  navigate("/user/my-ideas");
 };
 
   const handleSubmit = (event) => {
@@ -215,8 +242,10 @@ const saveIdea = (status) => {
               value={form.title}
               onChange={handleChange}
               placeholder="Enter idea title"
+              maxLength={120}
               required
             />
+            <small className="char-limit">{form.title.length}/120 characters</small>
 
           </div>
 
@@ -237,13 +266,9 @@ const saveIdea = (status) => {
             >
 
               <option value="">Select Department</option>
-              <option>QA</option>
-              <option>Development</option>
-              <option>DevOps</option>
-              <option>Finance</option>
-              <option>HR</option>
-              <option>Admin</option>
-              <option>Other</option>
+              {departmentOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
 
             </select>
 
@@ -266,12 +291,9 @@ const saveIdea = (status) => {
             >
 
               <option value="">Select Category</option>
-              <option>Automation</option>
-              <option>Artificial Intelligence</option>
-              <option>Process Improvement</option>
-              <option>Cost Optimization</option>
-              <option>Security</option>
-              <option>Other</option>
+              {categoryOptions.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
 
             </select>
 
@@ -292,8 +314,10 @@ const saveIdea = (status) => {
               value={form.problem}
               onChange={handleChange}
               placeholder="Describe the existing problem"
+              maxLength={1200}
               required
             />
+            <small className="char-limit">{form.problem.length}/1200 characters</small>
 
           </div>
 
@@ -312,8 +336,10 @@ const saveIdea = (status) => {
               value={form.solution}
               onChange={handleChange}
               placeholder="Describe your proposed solution"
+              maxLength={1200}
               required
             />
+            <small className="char-limit">{form.solution.length}/1200 characters</small>
 
           </div>
 
@@ -332,8 +358,10 @@ const saveIdea = (status) => {
               value={form.impact}
               onChange={handleChange}
               placeholder="Cost savings, time savings, productivity..."
+              maxLength={1000}
               required
             />
+            <small className="char-limit">{form.impact.length}/1000 characters</small>
 
           </div>
 
@@ -351,8 +379,10 @@ const saveIdea = (status) => {
               value={form.techStack}
               onChange={handleChange}
               placeholder="Python, React, AI..."
+              maxLength={200}
               required
             />
+            <small className="char-limit">{form.techStack.length}/200 characters</small>
 
           </div>
 
@@ -370,8 +400,10 @@ const saveIdea = (status) => {
               value={form.cost}
               onChange={handleChange}
               placeholder="Example: ₹10,000"
+              maxLength={60}
               required
             />
+            <small className="char-limit">{form.cost.length}/60 characters</small>
 
           </div>
 
@@ -380,15 +412,19 @@ const saveIdea = (status) => {
           <div className="field">
 
             <label htmlFor="effort">
-              Estimated Effort *
+              Estimated Effort (hours) *
             </label>
 
             <input
               id="effort"
+              type="number"
               name="effort"
+              min="1"
+              max="99999"
+              step="1"
               value={form.effort}
               onChange={handleChange}
-              placeholder="Example: 40 hours"
+              placeholder="Example: 40"
               required
             />
 
@@ -399,15 +435,19 @@ const saveIdea = (status) => {
           <div className="field">
 
             <label htmlFor="timeline">
-              Implementation Timeline *
+              Implementation Timeline (days) *
             </label>
 
             <input
               id="timeline"
+              type="number"
               name="timeline"
+              min="1"
+              max="99999"
+              step="1"
               value={form.timeline}
               onChange={handleChange}
-              placeholder="Example: 2 weeks"
+              placeholder="Example: 14"
               required
             />
 
@@ -428,7 +468,9 @@ const saveIdea = (status) => {
               value={form.futureScope}
               onChange={handleChange}
               placeholder="Describe possible future enhancements (optional)"
+              maxLength={1000}
             />
+            <small className="char-limit">{form.futureScope.length}/1000 characters</small>
 
           </div>
 
@@ -447,7 +489,9 @@ const saveIdea = (status) => {
               value={form.risks}
               onChange={handleChange}
               placeholder="Describe potential risks and dependencies (optional)"
+              maxLength={1000}
             />
+            <small className="char-limit">{form.risks.length}/1000 characters</small>
 
           </div>
 
@@ -483,6 +527,14 @@ const saveIdea = (status) => {
         </div>
 
       </form>
+
+      {analysisIdea && (
+        <AIAnalysisModal
+          idea={analysisIdea}
+          userName={userName}
+          onClose={closeAnalysis}
+        />
+      )}
 
     </div>
   );

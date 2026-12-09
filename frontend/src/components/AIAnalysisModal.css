@@ -1,0 +1,302 @@
+.ai-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #27252280;
+  backdrop-filter: blur(5px);
+  animation: ai-backdrop-in 180ms ease-out both;
+}
+
+.ai-modal {
+  width: min(100%, 520px);
+  overflow: hidden;
+  border: 1px solid #ffffffb0;
+  border-radius: 22px;
+  background: #fffdf9;
+  box-shadow: 0 28px 85px #17120d40;
+  animation: ai-modal-in 320ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.ai-modal-topbar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 17px 20px;
+  border-bottom: 1px solid #eee9e2;
+  background: linear-gradient(105deg, #fff4e8, #fffaf3 72%);
+}
+
+.ai-brand-mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #f18b47;
+  color: white;
+  box-shadow: 0 5px 12px #e27b3435;
+}
+
+.ai-modal-topbar > div:nth-child(2) {
+  display: grid;
+  gap: 3px;
+}
+
+.ai-modal-topbar strong {
+  color: #383430;
+  font-size: 14px;
+}
+
+.ai-modal-topbar span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #858078;
+  font-size: 11px;
+}
+
+.ai-modal-topbar span i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6fba83;
+  box-shadow: 0 0 0 3px #6fba8320;
+}
+
+.ai-modal-close {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #77716a;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.ai-modal-close:hover {
+  background: #f1e8de;
+  transform: rotate(5deg);
+}
+
+.ai-chat-body {
+  min-height: 270px;
+  padding: 25px 24px 22px;
+}
+
+.ai-greeting {
+  margin-bottom: 12px;
+  color: #393530;
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+.ai-greeting span {
+  display: inline-block;
+  animation: ai-sparkle 1.8s ease-in-out infinite;
+}
+
+.ai-idea-chip {
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 20px;
+  padding: 8px 12px;
+  border: 1px solid #f2dfca;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #965e2c;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ai-thinking-card,
+.ai-result-card {
+  padding: 18px;
+  border: 1px solid #eee9e2;
+  border-radius: 17px;
+  background: white;
+  box-shadow: 0 5px 18px #40301b0a;
+}
+
+.ai-thinking-card {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.ai-thinking-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  grid-row: span 2;
+  border-radius: 14px;
+  background: #fff0df;
+  color: #e47c36;
+}
+
+.ai-thinking-icon svg {
+  animation: ai-spin 1.2s linear infinite;
+}
+
+.ai-thinking-copy {
+  display: grid;
+  gap: 5px;
+}
+
+.ai-thinking-copy strong {
+  color: #413d38;
+  font-size: 13px;
+}
+
+.ai-thinking-copy span {
+  color: #89837c;
+  font-size: 12px;
+}
+
+.ai-progress-track {
+  height: 6px;
+  grid-column: 1 / -1;
+  margin-top: 13px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f2eee9;
+}
+
+.ai-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f4b36f, #ed8241);
+  transition: width 100ms linear;
+}
+
+.ai-loading-dots {
+  height: 10px;
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.ai-loading-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e9975c;
+  animation: ai-dot-bounce 850ms ease-in-out infinite;
+}
+
+.ai-loading-dots i:nth-child(2) { animation-delay: 120ms; }
+.ai-loading-dots i:nth-child(3) { animation-delay: 240ms; }
+
+.ai-result-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #3a473d;
+  font-size: 14px;
+}
+
+.ai-result-heading > span {
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #e9f5eb;
+  color: #438654;
+}
+
+.ai-result-card > p {
+  margin: 13px 0;
+  color: #69645e;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.ai-highlight {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 5px 8px;
+  padding: 12px;
+  border: 1px solid #f1dfcb;
+  border-radius: 12px;
+  background: #fff8ef;
+  color: #a3612c;
+  font-size: 12px;
+}
+
+.ai-highlight svg { grid-row: span 2; }
+.ai-highlight strong { color: #74441f; }
+
+.ai-demo-note {
+  margin-top: 13px;
+  color: #928b82;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ai-modal-footer {
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid #eee9e2;
+  color: #8a847c;
+  font-size: 11px;
+}
+
+.ai-done-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #eb8745;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.ai-done-button:hover {
+  background: #d97534;
+  transform: translateY(-1px);
+}
+
+@keyframes ai-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ai-modal-in { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes ai-spin { to { transform: rotate(360deg); } }
+@keyframes ai-dot-bounce { 0%, 60%, 100% { opacity: .4; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+@keyframes ai-sparkle { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(12deg) scale(1.12); } }
+
+@media (max-width: 520px) {
+  .ai-modal-backdrop { align-items: end; padding: 10px; }
+  .ai-modal { border-radius: 22px 22px 16px 16px; }
+  .ai-chat-body { min-height: 250px; padding: 22px 18px 18px; }
+  .ai-modal-footer { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-modal-backdrop,
+  .ai-modal,
+  .ai-greeting span,
+  .ai-thinking-icon svg,
+  .ai-loading-dots i { animation: none; }
+  .ai-progress-track span { transition: none; }
+}

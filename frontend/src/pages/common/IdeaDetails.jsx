@@ -1,9 +1,10 @@
 import { useState } from "react";
-import toast from "../../components/toast";
+import toast from "../../components/toastService";
 
 import {
   useParams,
-  useNavigate
+  useNavigate,
+  useSearchParams
 } from "react-router-dom";
 
 import {
@@ -19,31 +20,51 @@ import {
   evaluationMetrics,
   calculateOverallScore
 } from "../../data/evaluationMetrics";
+import { categoryOptions, departmentOptions } from "../../data/ideaOptions";
 
 import DeleteConfirmation from "../../components/DeleteConfirmation";
 
 import "./IdeaDetails.css";
+import "../admin/OrganizationSettings.css";
 
 const ideaFields = [
   { key: "title", label: "Idea Title" },
-  { key: "department", label: "Department" },
-  { key: "category", label: "Category" },
+  {
+    key: "department",
+    label: "Department",
+    options: departmentOptions
+  },
+  {
+    key: "category",
+    label: "Category",
+    options: categoryOptions
+  },
   { key: "problem", label: "Problem Statement", long: true },
   { key: "solution", label: "Proposed Solution", long: true },
   { key: "impact", label: "Expected Business Impact", long: true },
   { key: "techStack", label: "Technology Stack" },
   { key: "cost", label: "Estimated Cost" },
-  { key: "effort", label: "Estimated Effort" },
-  { key: "timeline", label: "Implementation Timeline" },
+  { key: "effort", label: "Estimated Effort (hours)", type: "number" },
+  { key: "timeline", label: "Implementation Timeline (days)", type: "number" },
   { key: "futureScope", label: "Future Expansion Scope", long: true },
   { key: "risks", label: "Risks and Dependencies", long: true }
 ];
 
+function metricScore(scores, key) {
+  const value = scores?.[key];
+  if (value === "" || value === null || value === undefined) return null;
+  const score = Number(value);
+  return Number.isFinite(score) && score >= 0 && score <= 100
+    ? score
+    : null;
+}
+
 function IdeaDetails() {
 
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
 
-  const { getIdeaById } = useIdeas();
+  const { getIdeaById, canEditIdea, users } = useIdeas();
 
   const idea = getIdeaById(id);
 
@@ -51,11 +72,11 @@ function IdeaDetails() {
   const email = sessionStorage.getItem("email");
 
   const isAdmin = role === "Admin";
+  const isContributor = idea?.status === "Approved" && (idea?.contributors ?? []).includes(email);
 
   if (
     !idea ||
-    (!isAdmin && idea.email !== email) ||
-    (isAdmin && idea.status === "Draft")
+    (!isAdmin && idea.email !== email && !isContributor)
   ) {
     return (
       <div className="content-card">
@@ -69,22 +90,27 @@ function IdeaDetails() {
       key={idea.id}
       idea={idea}
       isAdmin={isAdmin}
+      isOwner={idea.email === email}
+      userDirectory={users}
+      initialEditing={searchParams.get("edit") === "true" && canEditIdea(idea)}
     />
   );
 }
 
-function IdeaDetailsContent({ idea, isAdmin }) {
+function IdeaDetailsContent({ idea, isAdmin, isOwner, userDirectory, initialEditing }) {
 
   const navigate = useNavigate();
 
-  const { updateIdea, deleteIdea, canDeleteIdea } = useIdeas();
+  const { updateIdea, updateDraftIdea, deleteIdea, canDeleteIdea, canEditIdea, projects: organizationProjects } = useIdeas();
 
   const [activeTab, setActiveTab] =
     useState("Overview");
 
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(initialEditing);
 
   const [form, setForm] = useState({ ...idea });
+  const [selectedProjects, setSelectedProjects] = useState(idea.projects ?? []);
+  const [selectedContributors, setSelectedContributors] = useState(idea.contributors ?? []);
 
   const [feedback, setFeedback] = useState(
     idea.adminFeedback || ""
@@ -174,13 +200,20 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
     setError("");
 
-    if (!form.title.trim()) {
-      setError("Idea title is mandatory.");
-      toast.error("Idea title is mandatory.");
+    const missingRequired = [
+      ["title", "Idea title"],
+      ["department", "Department"],
+      ["category", "Category"]
+    ].find(([key]) => !String(form[key] || "").trim());
+
+    if (missingRequired) {
+      const message = `${missingRequired[1]} is mandatory.`;
+      setError(message);
+      toast.error(message);
       return;
     }
 
-    const [major, minor] = idea.version
+    const [major = 1, minor = 0] = String(idea.version || "1.0")
       .split(".")
       .map(Number);
 
@@ -211,7 +244,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
       adminScore: idea.adminScore
     };
 
-    updateIdea(idea.id, {
+    const saved = updateDraftIdea(idea.id, {
       ...changedFields,
       version: nextVersion,
 
@@ -220,7 +253,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
         previousVersion
       ],
 
-      evaluationStale: true,
+      evaluationStale: Boolean(idea.aiScores),
 
       lastModifiedBy:
         sessionStorage.getItem("email"),
@@ -229,9 +262,21 @@ function IdeaDetailsContent({ idea, isAdmin }) {
         new Date().toISOString()
     });
 
+    if (!saved) {
+      toast.error("Only draft ideas can be edited.");
+      setEditing(false);
+      return;
+    }
+
     setEditing(false);
     toast.success("Changes saved successfully!");
 
+  };
+
+  const saveAssignments = () => {
+    if (!isOwner || idea.status !== "Approved") return;
+    updateIdea(idea.id, { projects: selectedProjects, contributors: selectedContributors });
+    toast.success("Project and team assignments saved.");
   };
 
   const saveEvaluation = (decision) => {
@@ -446,7 +491,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
         </div>
       )}
 
-      {idea.evaluationStale && (
+      {idea.evaluationStale && idea.aiScores && (
         <div className="evaluation-warning">
           Idea details have changed. The displayed
           scores belong to an earlier version.
@@ -499,7 +544,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
             <h2>Idea Information</h2>
 
-            {isAdmin && !editing && (
+            {canEditIdea(idea) && !editing && (
               <button
                 className="primary-button"
                 onClick={() => {
@@ -531,7 +576,29 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
                 {editing ? (
 
-                  field.long ? (
+                  field.options ? (
+
+                    <select
+                      id={field.key}
+                      value={form[field.key] || ""}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          [field.key]: e.target.value
+                        })
+                      }
+                      required
+                    >
+                      <option value="">Select {field.label}</option>
+                      {form[field.key] && !field.options.includes(form[field.key]) && (
+                        <option value={form[field.key]}>{form[field.key]}</option>
+                      )}
+                      {field.options.map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
+
+                  ) : field.long ? (
 
                     <textarea
                       id={field.key}
@@ -549,6 +616,10 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
                     <input
                       id={field.key}
+                      type={field.type || "text"}
+                      min={field.type === "number" ? 1 : undefined}
+                      max={field.type === "number" ? 99999 : undefined}
+                      step={field.type === "number" ? 1 : undefined}
                       value={form[field.key] || ""}
                       onChange={(e) =>
                         setForm({
@@ -563,7 +634,7 @@ function IdeaDetailsContent({ idea, isAdmin }) {
                 ) : (
 
                   <p className="detail-value">
-                    {idea[field.key] || "Not provided"}
+                    {idea[field.key] ? `${idea[field.key]}${field.key === "effort" ? " hours" : field.key === "timeline" ? " days" : ""}` : "Not provided"}
                   </p>
 
                 )}
@@ -597,8 +668,74 @@ function IdeaDetailsContent({ idea, isAdmin }) {
 
           )}
 
+          {aiScores && (
+            <section className="idea-evaluation-chart" aria-labelledby="idea-metric-heading">
+              <div className="idea-evaluation-chart-header">
+                <div>
+                  <h3 id="idea-metric-heading">Evaluation for this idea</h3>
+                  <p>Compare AI and admin scores across all six metrics.</p>
+                </div>
+                {idea.aiScoresAreMock && (
+                  <span className="mock-score-badge">AI test data</span>
+                )}
+              </div>
+
+              <div className="idea-metric-table">
+                <div className="idea-metric-head">
+                  <span>Metric</span>
+                  <span>AI score</span>
+                  <span>Admin score</span>
+                </div>
+
+                {evaluationMetrics.map(({ key, label }) => {
+                  const aiValue = metricScore(aiScores, key);
+                  const adminValue = metricScore(idea.adminScores, key);
+
+                  return (
+                    <div className="idea-metric-row" key={key}>
+                      <strong>{label}</strong>
+                      {[{ name: "AI", value: aiValue, className: "ai" }, { name: "Admin", value: adminValue, className: "admin" }].map((score) => (
+                        <div className="idea-metric-score" key={score.name}>
+                          <span>{score.value === null ? "Pending" : `${score.value}/100`}</span>
+                          <div
+                            className={`idea-metric-track ${score.className}`}
+                            role="img"
+                            aria-label={`${label}, ${score.name} score: ${score.value ?? "pending"}`}
+                          >
+                            <span style={{ width: `${score.value ?? 0}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
         </section>
 
+      )}
+
+      {activeTab === "Overview" && idea.status === "Approved" && (
+        <section className="content-card idea-assignment-card">
+          <div className="section-header">
+            <div><h2>Project & delivery team</h2><p className="muted-text">Connect this idea to organization projects and teammates.</p></div>
+            {isOwner && <span className="idea-owner-edit-badge">Owner editable</span>}
+          </div>
+          <div className="form-grid">
+            <div className="field">
+              <span className="assignment-label">Organization projects {isOwner && <small className="assignment-selection-count">{selectedProjects.length} selected</small>}</span>
+              {isOwner ? organizationProjects.length ? <div className="assignment-choice-list">{organizationProjects.map(project => <label key={project}><input type="checkbox" checked={selectedProjects.includes(project)} onChange={event => setSelectedProjects(previous => event.target.checked ? [...previous, project] : previous.filter(item => item !== project))}/><span>{project}</span></label>)}</div> : <p className="muted-text">No organization projects yet. Ask an admin to add one.</p> : <p className="detail-value">{(idea.projects ?? []).join(", ") || "No projects linked yet"}</p>}
+            </div>
+            <div className="field">
+              <span className="assignment-label">Teammates on this idea {isOwner && <small className="assignment-selection-count">{selectedContributors.length} selected</small>}</span>
+              {isOwner ? <div className="assignment-choice-list">{userDirectory.filter(user => user.role === "User" && user.email !== idea.email).map(user => <label key={user.email}><input type="checkbox" checked={selectedContributors.includes(user.email)} onChange={event => setSelectedContributors(previous => event.target.checked ? [...previous, user.email] : previous.filter(item => item !== user.email))}/><span>{user.name}<small>{user.department}</small></span></label>)}</div> : <p className="detail-value">{(idea.contributors ?? []).map(email => userDirectory.find(user => user.email === email)?.name ?? email).join(", ") || "No teammates added yet"}</p>}
+              <small className="muted-text">Only administrators can create app accounts.</small>
+            </div>
+          </div>
+          {isOwner && <div className="form-actions"><button className="primary-button" type="button" onClick={saveAssignments}><Save size={16}/> Save assignments</button></div>}
+        </section>
       )}
 
       {/* AI EVALUATION */}
@@ -608,7 +745,12 @@ function IdeaDetailsContent({ idea, isAdmin }) {
         <section className="content-card">
 
           <div className="section-header">
-            <h2>AI Evaluation and Scoring</h2>
+            <div>
+              <h2>AI Evaluation and Scoring</h2>
+              {idea.aiScoresAreMock && (
+                <p className="muted-text">These AI scores are test data, not a live model evaluation.</p>
+              )}
+            </div>
           </div>
 
           {!aiScores ? (

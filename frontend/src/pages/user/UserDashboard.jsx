@@ -1,18 +1,11 @@
-import {
-  Lightbulb,
-  CheckCircle,
-  XCircle,
-  Users,
-  Clock,
-  Bookmark,
-  FileText,
-  Plus
-} from "lucide-react";
+import { Bot, MessageCircle, Plus, Sparkles, Trophy } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
-import StatCard from "../../components/StatCard";
 import IdeaTable from "../../components/IdeaTable";
+import StatusOverview from "../../components/StatusOverview";
 import { useIdeas } from "../../context/IdeaContext";
+import { useState } from "react";
+import AIAnalysisModal from "../../components/AIAnalysisModal";
 
 function UserDashboard() {
 
@@ -24,62 +17,9 @@ function UserDashboard() {
   const myIdeas = ideas.filter(
     (idea) => idea.email === email
   );
-
-  const count = (status) =>
-    myIdeas.filter((idea) => idea.status === status).length;
-
-  const stats = [
-    {
-      title: "Total Ideas",
-      count: myIdeas.length,
-      icon: Lightbulb,
-      color: "#2563eb"
-    },
-    {
-      title: "Approved",
-      count: count("Approved"),
-      icon: CheckCircle,
-      color: "#16a34a"
-    },
-    {
-      title: "Rejected",
-      count: count("Rejected"),
-      icon: XCircle,
-      color: "#dc2626"
-    },
-    {
-      title: "Collaboration",
-      count: count("Collaboration"),
-      icon: Users,
-      color: "#7c3aed"
-    },
-    {
-      title: "Under Review",
-      count: count("Under Review"),
-      icon: Clock,
-      color: "#d97706"
-    },
-    {
-      title: "On Hold",
-      count: count("On Hold"),
-      icon: Bookmark,
-      color: "#64748b"
-    },
-    {
-      title: "Drafts",
-      count: count("Draft"),
-      icon: FileText,
-      color: "#64748b"
-    },
-    {
-      title: "Implemented",
-      count: myIdeas.filter(
-        (idea) => idea.progress === 100
-      ).length,
-      icon: CheckCircle,
-      color: "#16a34a"
-    }
-  ];
+  const [assistantIdea, setAssistantIdea] = useState(null);
+  const latestIdea = [...myIdeas].filter((idea) => idea.status !== "Draft").reverse()[0];
+  const userName = sessionStorage.getItem("name") || "innovator";
 
   return (
     <div>
@@ -101,11 +41,26 @@ function UserDashboard() {
 
       </div>
 
-      <div className="stats-grid">
-        {stats.map((stat) => (
-          <StatCard key={stat.title} {...stat} />
-        ))}
-      </div>
+      <section className="dashboard-assistant">
+        <div className="assistant-orb"><Bot size={27} /></div>
+        <div className="assistant-copy">
+          <span className="assistant-kicker"><Sparkles size={14} /> YOUR IDEA COMPANION</span>
+          <h2>Hey, {userName}! What are we dreaming up today?</h2>
+          <p>Share a fresh thought or revisit an idea together. I’ll help you get it ready for review.</p>
+          <div className="assistant-actions">
+            <button className="primary-button" onClick={() => navigate("/user/new-idea")}><Plus size={17} /> Start a new idea</button>
+            {latestIdea && <button className="assistant-quiet-button" onClick={() => setAssistantIdea(latestIdea)}><MessageCircle size={16} /> Revisit your latest idea</button>}
+          </div>
+        </div>
+        <span className="assistant-sparkle sparkle-one">✦</span>
+        <span className="assistant-sparkle sparkle-two">✧</span>
+      </section>
+
+      <StatusOverview ideas={myIdeas} role="User" />
+
+      <button className="dashboard-leaderboard-link" onClick={() => navigate("/user/leaderboard")}>
+        <span><Trophy size={18} /> See what your community is creating</span><span>Explore leaderboard →</span>
+      </button>
 
       <section className="content-card">
 
@@ -125,6 +80,8 @@ function UserDashboard() {
         />
 
       </section>
+
+      {assistantIdea && <AIAnalysisModal idea={assistantIdea} userName={userName} onClose={() => setAssistantIdea(null)} />}
 
     </div>
   );

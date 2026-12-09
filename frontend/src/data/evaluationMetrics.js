@@ -25,6 +25,15 @@ export const evaluationMetrics = [
   }
 ];
 
+export const mockAiScores = {
+  businessImpact: 78,
+  technicalFeasibility: 82,
+  costEffort: 74,
+  innovationUniqueness: 79,
+  clarityCompleteness: 76,
+  scalabilityReusability: 81
+};
+
 export function calculateOverallScore(scores) {
   const values = evaluationMetrics.map(
     (metric) => Number(scores[metric.key])
