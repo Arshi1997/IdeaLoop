@@ -811,6 +811,4 @@
 .assignment-choice-list label > span { min-width:0; color:#544c43; font-weight:650; line-height:1.35; }
 .assignment-choice-list label > span small { color:#968a7d; font-size:10px; font-weight:500; }
 .assignment-selection-count { display:inline-block; margin-left:5px; padding:3px 7px; border-radius:99px; background:#fff1e2; color:#a96132; font-size:9px; font-weight:750; vertical-align:1px; }
-.leaderboard-sample-badge { position:absolute; top:27px; right:30px; padding:7px 10px; border:1px solid #efd4b9; border-radius:999px; background:#fff7ed; color:#a56539; font-size:9px; font-weight:850; letter-spacing:.1em; }
-@media(max-width:600px) { .leaderboard-sample-badge { position:static; display:inline-block; margin-top:14px; } }
 @media(prefers-reduced-motion:reduce) { .main-content select,.login-page select,.assignment-choice-list label,.assignment-choice-list label input[type="checkbox"] { transition:none; } }

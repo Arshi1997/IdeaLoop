@@ -2,23 +2,21 @@
 
 - Status changes follow a fixed state machine, and decisions need an admin.
 - Every change by a human or the AI is written to the audit trail.
-- Status changes post mock Slack/Teams notifications.
+- Status changes create workflow notifications and email updates.
 """
-from contextlib import contextmanager
 import os
 import re
 
 from . import similarity
-from .agent import run_copilot, run_playbook
-from sqlalchemy import Text, cast, func
-from sqlalchemy.dialects.postgresql import insert as postgres_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from .agent import PLAYBOOKS, run_copilot, run_playbook
+from sqlalchemy import func
 from .config import SIMILAR_TOP_K, WEIGHTS
 from .db import (AuditEvent, Comment, Evaluation, Idea, IdeaLink, IdeaVersion, ImpactMetric, ImplementationProgress, MergeProposal, Milestone,
-                 Notification, ScoreOverride, SessionLocal, StatusUpdate)
+                 Notification, ScoreOverride, StatusUpdate)
 from .schemas import CRITERIA, LINK_RELATIONS
 from .tools import idea_dict
 from .mail import build_branded_email_html, send_email
+from .repositories import session_scope as session
 
 
 class WorkflowError(ValueError):
@@ -34,19 +32,81 @@ FALLBACK_DUPLICATE_SIMILARITY = 0.2
 # Other LINK_RELATIONS (subset, complementary, ...) are returned as "related": shown as context,
 # never blocking. Add "subset" here if you also want to warn when the new idea is part of an existing one.
 DUPLICATE_RELATIONS = {"duplicate", "subset"}
+FORM_FIELD_LIMITS = {
+    "title": 120,
+    "department": 30,
+    "category": 40,
+    "problem": 1200,
+    "solution": 1200,
+    "impact": 1000,
+    "techStack": 200,
+    "cost": 60,
+    "effort": 5,
+    "timeline": 5,
+    "futureScope": 1000,
+    "risks": 1000,
+}
+FORM_FIELD_OPTIONS = {
+    "department": ["QA", "Dev", "Development", "DevOps", "DBA", "PMO", "Finance", "HR", "Admin", "Other"],
+    "category": ["Automation", "Artificial Intelligence", "Process Improvement", "Cost Optimization", "Security", "Other"],
+}
 
 
-@contextmanager
-def session():
-    db = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
+def suggest_form_fields(fields: dict[str, str]) -> dict:
+    filled = {
+        key: fields.get(key, "").strip()[:limit]
+        for key, limit in FORM_FIELD_LIMITS.items()
+        if fields.get(key, "").strip()
+    }
+    missing = FORM_FIELD_LIMITS.keys() - filled.keys()
+    if not missing or not any(filled.get(key) for key in ("title", "problem", "solution")):
+        return {"suggestions": []}
+
+    result, _ = run_playbook("suggest-idea-fields", {
+        "filled": filled,
+        "missing": sorted(missing),
+        "options": FORM_FIELD_OPTIONS,
+        "limits": FORM_FIELD_LIMITS,
+    })
+    suggestions = {}
+    for entry in result.suggestions:
+        key, value = entry.field, entry.value.strip()
+        if key not in missing or not value or len(value) > FORM_FIELD_LIMITS[key]:
+            continue
+        if key in FORM_FIELD_OPTIONS and value not in FORM_FIELD_OPTIONS[key]:
+            continue
+        if key in {"effort", "timeline"} and (
+            not value.isascii() or not value.isdecimal() or int(value) < 1
+        ):
+            continue
+        if key == "cost" and not re.fullmatch(r"[0-9]+(?:[.][0-9]{1,2})?", value):
+            continue
+        suggestions.setdefault(key, value)
+    return {"suggestions": [{"field": key, "value": value} for key, value in suggestions.items()]}
+
+
+def list_playbooks() -> list[dict]:
+    return [
+        {
+            "name": playbook.name,
+            "description": playbook.description,
+            "allowed_tools": playbook.allowed_tools or [],
+            **(playbook.metadata or {}),
+        }
+        for playbook in PLAYBOOKS.get_all_skills()
+    ]
+
+
+def get_playbook(name: str) -> dict:
+    playbook = PLAYBOOKS.get_skill(name)
+    if not playbook:
+        raise LookupError(f"no playbook {name}")
+    return {
+        "name": playbook.name,
+        "metadata": playbook.metadata,
+        "allowed_tools": playbook.allowed_tools,
+        "instructions": playbook.instructions,
+    }
 
 
 def _get(db, idea_id: str) -> Idea:
@@ -62,8 +122,7 @@ def audit(db, idea_id, actor, action, **detail):
 
 def notify(db, idea_id, message):
     """Store workflow notifications and send SMTP email updates where recipients are known."""
-    for channel in ("slack", "teams"):
-        db.add(Notification(channel=channel, idea_id=idea_id, message=message))
+    db.add(Notification(channel="workflow", idea_id=idea_id, message=message))
     print(f"[notify] {message}")
     idea = db.get(Idea, idea_id)
     recipients = set()
@@ -427,7 +486,7 @@ def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, r
     mp = db.get(MergeProposal, proposal_id)
     if not mp or mp.status != "proposed":
         raise WorkflowError("No open merge proposal with that id.")
-    mp.decided_by = reviewer
+
     if not accept:
         mp.status = "rejected"
         for c in mp.child_ids:
@@ -447,7 +506,7 @@ def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, r
     for c in children:
         c.parent_id = parent.id
         _move(db, c, "Merged", reviewer, f"merged into {parent.id}")
-    mp.status, mp.parent_id = "accepted", parent.id
+    mp.status = "accepted"
     audit(db, parent.id, reviewer, "initiative_created", proposal_id=mp.id, children=mp.child_ids,
           contributors=contributors)
     notify(db, parent.id, f"{', '.join(mp.child_ids)} merged into {parent.id} '{parent.title}'. "
@@ -567,27 +626,20 @@ def complete_milestone(db, milestone_id: int, actor: str) -> dict:
     return {"id": m.id, "title": m.title, "done": True}
 
 
-PROGRESS_INSERT = {"sqlite": sqlite_insert, "postgresql": postgres_insert}
 IMPLEMENTATION_STAGES = ("Design", "Development", "Testing", "Maintenance", "Live")
 
 
 def stage_progress_view(tracking):
     if tracking is None:
         return None
-    scores = tracking.stage_percentages
-    if scores is None:
-        total = tracking.percentage * len(IMPLEMENTATION_STAGES)
-        scores = {stage: max(0, min(100, total - index * 100))
-                  for index, stage in enumerate(IMPLEMENTATION_STAGES)}
-    return {"stage": tracking.workflow_stage or tracking.stage, "percentage": sum(scores.values()) / len(IMPLEMENTATION_STAGES),
-            "stage_percentages": scores}
+    return {"stage": tracking.stage}
 
 
 def progress_owner(idea):
     return idea.owner or idea.submitter
 
 
-def save_implementation_progress(db, idea_id: str, actor: str, stage: str, stage_percentages: dict[str, int] | None = None) -> dict:
+def save_implementation_progress(db, idea_id: str, actor: str, stage: str) -> dict:
     idea = _get(db, idea_id)
     if idea.status not in {"Approved", "In Progress", "Delivered"}:
         raise WorkflowError("Progress can only be updated for approved ideas.")
@@ -596,44 +648,19 @@ def save_implementation_progress(db, idea_id: str, actor: str, stage: str, stage
         editors.extend(idea.contributors or [])
     if not actor.strip() or actor.strip().casefold() not in {(person or "").strip().casefold() for person in editors}:
         raise PermissionError("Only the project owner or an approved collaboration contributor can update progress.")
-    if stage_percentages is None:
-        if stage not in IMPLEMENTATION_STAGES:
-            raise WorkflowError("Select a valid project stage.")
-        tracking = db.get(ImplementationProgress, idea_id)
-        if tracking is None:
-            milestones = db.query(Milestone).filter_by(idea_id=idea_id).all()
-            baseline = round(100 * sum(m.done for m in milestones) / len(milestones)) if milestones else (
-                100 if idea.status == "Delivered" else 0
-            )
-            tracking = ImplementationProgress(idea_id=idea_id, stage="Design", percentage=baseline)
-            db.add(tracking)
-        if tracking.workflow_stage != stage:
-            tracking.workflow_stage = stage
-            audit(db, idea_id, actor, "implementation_stage_updated", stage=stage)
-        return stage_progress_view(tracking)
-    if (stage not in IMPLEMENTATION_STAGES or set(stage_percentages) != set(IMPLEMENTATION_STAGES)
-            or any(type(value) is not int or not 0 <= value <= 100 for value in stage_percentages.values())):
-        raise WorkflowError("Enter a whole percentage between 0 and 100 for each implementation stage.")
-    scores = {name: stage_percentages[name] for name in IMPLEMENTATION_STAGES}
-    average = sum(scores.values()) / len(IMPLEMENTATION_STAGES)
-    values = {"stage": stage, "percentage": round(average), "stage_percentages": scores, "workflow_stage": stage}
-    insert = PROGRESS_INSERT.get(db.get_bind().dialect.name)
-    if insert is None:
-        db.merge(ImplementationProgress(idea_id=idea_id, **values))
+    if stage not in IMPLEMENTATION_STAGES:
+        raise WorkflowError("Select a valid project stage.")
+    tracking = db.get(ImplementationProgress, idea_id)
+    if tracking is None:
+        tracking = ImplementationProgress(idea_id=idea_id, stage=stage)
+        db.add(tracking)
         changed = True
     else:
-        table = ImplementationProgress.__table__
-        proposed = insert(table).values(idea_id=idea_id, **values)
-        statement = proposed.on_conflict_do_update(
-            index_elements=[table.c.idea_id],
-            set_=values,
-            where=(table.c.stage != stage) | table.c.stage_percentages.is_(None)
-            | (cast(table.c.stage_percentages, Text) != cast(proposed.excluded.stage_percentages, Text)),
-        )
-        changed = db.execute(statement).rowcount > 0
+        changed = tracking.stage != stage
+        tracking.stage = stage
     if changed:
-        audit(db, idea_id, actor, "implementation_progress_updated", **values)
-    return {**values, "percentage": average}
+        audit(db, idea_id, actor, "implementation_stage_updated", stage=stage)
+    return stage_progress_view(tracking)
 
 
 def post_update(db, idea_id: str, author: str, body: str) -> dict:
@@ -669,21 +696,10 @@ STAGE = {"Submitted": 0, "Re-submitted": 1, "Under Review": 1, "Needs Revision":
 
 
 def _idea_summary(db, i: Idea) -> dict:
-    """List view of an idea with latest score summary, metadata, and milestone progress."""
+    """List view of an idea with its latest score summary and implementation stage."""
     ev = latest_evaluation(db, i.id, i.current_version or 1)
-    ms = db.query(Milestone).filter_by(idea_id=i.id).all()
-    done_count = sum(1 for m in ms if m.done)
-    total_count = len(ms)
-    if total_count:
-        progress = round(100 * done_count / total_count)
-    elif i.status == "Delivered":
-        progress = 100
-    else:
-        progress = 0
     tracking = db.get(ImplementationProgress, i.id)
     saved_progress = stage_progress_view(tracking)
-    if saved_progress:
-        progress = saved_progress["percentage"]
     has_override = bool(ev and db.query(ScoreOverride).filter_by(evaluation_id=ev.id).count() > 0)
     ai_overall = weighted_overall(ev.scores) if ev and ev.scores else None
     return {
@@ -697,22 +713,8 @@ def _idea_summary(db, i: Idea) -> dict:
         "overall": ev.overall if ev else None,
         "recommendation": ev.recommendation if ev else None,
         "has_override": has_override,
-        "milestone_done": done_count,
-        "milestone_total": total_count,
-        "progress": progress,
         "progress_stage": saved_progress["stage"] if saved_progress else None,
-        "stage_percentages": saved_progress["stage_percentages"] if saved_progress else None,
     }
-
-
-def list_progress_projects(db, actor: str, role: str) -> list[dict]:
-    actor = actor.strip().casefold()
-    projects = db.query(Idea).filter(Idea.status.in_(("Approved", "In Progress", "Delivered"))).order_by(Idea.id)
-    return [
-        _idea_summary(db, idea) for idea in projects
-        if not idea.id.startswith("COLLAB-") or role == "committee"
-        or any(person.strip().casefold() == actor for person in idea.contributors or [])
-    ]
 
 
 def list_ideas_summary(db, status: str = "") -> list[dict]:
@@ -801,6 +803,43 @@ def dashboard(db) -> dict:
     return {"funnel": funnel, "by_status": by_status, "top_ideas": top[:5],
             "clusters": clusters, "overlap_links": links, "open_merge_proposals": proposals,
             "impact": impact, "impact_totals": totals, "execution_progress": progress}
+
+
+def notifications(db, actor: str, role: str, limit: int = 50) -> list[dict]:
+    from . import collabs
+
+    identity = actor.strip().casefold()
+    events = collabs.notifications(db, actor, role) if identity else []
+    rows = db.query(Notification).order_by(Notification.id.desc()).all()
+    for row in rows:
+        idea = db.get(Idea, row.idea_id) if row.idea_id else None
+        is_admin_notice = bool(identity and role == "committee" and row.channel == "Admin")
+        is_participant = bool(idea and identity and identity in {
+            (idea.submitter or "").strip().casefold(),
+            (idea.owner or "").strip().casefold(),
+            *(person.strip().casefold() for person in (idea.contributors or [])),
+        })
+        if is_admin_notice or (row.channel != "Admin" and is_participant):
+            events.append({
+                "idea_id": row.idea_id,
+                "message": row.message,
+                "at": row.created_at,
+            })
+
+    unique = {}
+    for event in events:
+        timestamp = event["at"]
+        stamp = timestamp.timestamp() if hasattr(timestamp, "timestamp") else str(timestamp)
+        key = (event.get("idea_id"), event.get("collab_id"), event.get("message"), stamp)
+        unique[key] = event
+    ordered = sorted(
+        unique.values(),
+        key=lambda event: event["at"].timestamp()
+        if hasattr(event["at"], "timestamp")
+        else 0,
+        reverse=True,
+    )
+    return ordered[:max(1, min(limit, 100))]
 
 
 def idea_detail(db, idea_id: str) -> dict:

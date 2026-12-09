@@ -1,11 +1,10 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, ChartNoAxesCombined, Compass, Eye, EyeOff, Lightbulb, Lock, Mail, Sparkles, Users } from "lucide-react";
-import { useIdeas } from "../../context/IdeaContext";
+import { authenticateUser, formatApiError } from "../../api/idealoopApi";
 import "./Login.css";
 
 export default function Login() {
-  const { users } = useIdeas();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -13,22 +12,21 @@ export default function Login() {
   const [error, setError] = useState("");
   const [capsLock, setCapsLock] = useState(false);
 
-  function handleLogin(event) {
+  async function handleLogin(event) {
     event.preventDefault();
-    const user = users.find((account) =>
-      account.email.toLowerCase() === email.trim().toLowerCase() && account.password === password
-    );
-    if (!user) {
-      setError("The email or password is incorrect.");
-      return;
+    try {
+      const user = await authenticateUser(email.trim(), password);
+      localStorage.removeItem("idealoop-users");
+      localStorage.removeItem("idealoop-projects");
+      sessionStorage.setItem("userId", user.id || user.email);
+      sessionStorage.setItem("name", user.name);
+      sessionStorage.setItem("email", user.email);
+      sessionStorage.setItem("role", user.role);
+      sessionStorage.setItem("department", user.department || "");
+      navigate(user.role === "Admin" ? "/admin/dashboard" : "/user/dashboard");
+    } catch (loginError) {
+      setError(formatApiError(loginError, "Unable to sign in. Check your connection and try again."));
     }
-
-    sessionStorage.setItem("userId", user.id);
-    sessionStorage.setItem("name", user.name);
-    sessionStorage.setItem("email", user.email);
-    sessionStorage.setItem("role", user.role);
-    sessionStorage.setItem("department", user.department);
-    navigate(user.role === "Admin" ? "/admin/dashboard" : "/user/dashboard");
   }
 
   return (

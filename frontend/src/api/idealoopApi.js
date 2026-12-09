@@ -62,6 +62,60 @@ export function formatApiError(err, fallback = "Request failed.") {
   return err?.message || fallback;
 }
 
+export async function authenticateUser(email, password) {
+  const { data } = await api.post("/auth/login", { email, password });
+  return data;
+}
+
+function adminRequestContext() {
+  const { actor, backendRole } = getSessionActor();
+  return { actor, role: backendRole };
+}
+
+function adminRequestBody(body) {
+  return { ...body, ...adminRequestContext() };
+}
+
+export async function fetchOrganizationUsers() {
+  const { data } = await api.get("/admin/users", { params: adminRequestContext() });
+  return data;
+}
+
+export async function createOrganizationUser(user) {
+  const { data } = await api.post("/admin/users", adminRequestBody(user));
+  return data;
+}
+
+export async function updateOrganizationUser(userId, updates) {
+  const { data } = await api.put(`/admin/users/${encodeURIComponent(userId)}`, adminRequestBody(updates));
+  return data;
+}
+
+export async function deleteOrganizationUser(userId) {
+  const { data } = await api.delete(`/admin/users/${encodeURIComponent(userId)}`, { params: adminRequestContext() });
+  return data;
+}
+
+export async function fetchOrganizationProjects() {
+  const { data } = await api.get("/admin/projects", { params: adminRequestContext() });
+  return data;
+}
+
+export async function createOrganizationProject(name) {
+  const { data } = await api.post("/admin/projects", adminRequestBody({ name }));
+  return data;
+}
+
+export async function updateOrganizationProject(projectId, name) {
+  const { data } = await api.put(`/admin/projects/${encodeURIComponent(projectId)}`, adminRequestBody({ name }));
+  return data;
+}
+
+export async function deleteOrganizationProject(projectId) {
+  const { data } = await api.delete(`/admin/projects/${encodeURIComponent(projectId)}`, { params: adminRequestContext() });
+  return data;
+}
+
 export function isUserIdea(idea, email) {
   if (!idea || !email) {
     return false;
@@ -186,11 +240,6 @@ export async function acceptMerge(proposalId, actor, role) {
 
 export async function rejectMerge(proposalId, actor, role) {
   const { data } = await api.post(`/merges/${proposalId}/reject`, { actor, role });
-  return data;
-}
-
-export async function fetchProgressProjects(actor, role, signal) {
-  const { data } = await api.get("/progress", { params: { actor, role }, signal });
   return data;
 }
 

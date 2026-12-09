@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, ClipboardList, Clock3, FileText, RefreshCw, Sparkles, Target, Users, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CheckCircle2, Clock3, FileText, RefreshCw, Sparkles, Target, Users, XCircle } from "lucide-react";
 import { fetchCollabs, formatApiError, getSessionActor, respondToCollab } from "../../api/idealoopApi";
 import { useIdeas } from "../../context/IdeaContext";
 import "./CollaborationsPage.css";
@@ -72,9 +72,6 @@ function CollaborationCard({ item, actor, role, onUpdate }) {
           <nav className="collab-detail-links" aria-label="Shared project">
             <Link to={`${prefix}/ideas/${encodeURIComponent(item.idea_id)}`} className="primary-button">
               View shared idea and activity <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-            <Link to={`${prefix}/progress`} className="secondary-button">
-              <ClipboardList size={16} aria-hidden="true" /> Track implementation
             </Link>
           </nav>
         )}

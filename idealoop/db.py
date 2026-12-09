@@ -1,5 +1,8 @@
 """IdeaLoop tables. Everything a human or the AI changes leaves an AuditEvent."""
 from datetime import datetime, timezone
+import json
+import os
+from uuid import uuid4
 
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, func, inspect, select
@@ -29,23 +32,37 @@ class Idea(Base):
     parent_id = Column(String, ForeignKey("il_idea.id"))     # set on children of a merge
     contributors = Column(JSON, default=list)                # everyone credited (merges keep all)
     owner = Column(String)
-    reviewer = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
     current_version = Column(Integer, default=1)  # the version number of the current accepted revision
+
+
+class User(Base):
+    __tablename__ = "il_user"
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    email = Column(String, nullable=False, unique=True, index=True)
+    department = Column(String, nullable=False)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="employee")
+    is_bootstrap = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=now)
+
+
+class Project(Base):
+    __tablename__ = "il_project"
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False, unique=True, index=True)
+    created_at = Column(DateTime(timezone=True), default=now)
 
 
 class ImplementationProgress(Base):
     __tablename__ = "il_implementation_progress"
     __table_args__ = (
-        CheckConstraint("percentage BETWEEN 0 AND 100", name="ck_implementation_percentage"),
         CheckConstraint("stage IN ('Design', 'Development', 'Testing', 'Maintenance', 'Live')",
                         name="ck_implementation_stage"),
     )
     idea_id = Column(String, ForeignKey("il_idea.id"), primary_key=True)
     stage = Column(String, nullable=False)
-    percentage = Column(Integer, nullable=False)
-    stage_percentages = Column(JSON)
-    workflow_stage = Column(String)
 
 
 class Collaboration(Base):
@@ -57,8 +74,6 @@ class Collaboration(Base):
     source = Column(JSON, nullable=False)
     ai_draft = Column(JSON, nullable=False)
     custom_draft = Column(JSON)
-    requester_choice = Column(String)
-    recipient_choice = Column(String)
     status = Column(String, nullable=False, default="pending")
     revision = Column(Integer, nullable=False, default=0)
     idea_id = Column(String)
@@ -129,8 +144,6 @@ class MergeProposal(Base):
     parent_summary = Column(Text)
     why = Column(Text)
     status = Column(String, default="proposed")   # proposed | accepted | rejected 
-    parent_id = Column(String)
-    decided_by = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
 
 
@@ -189,7 +202,7 @@ class AuditEvent(Base):
 class Notification(Base):
     __tablename__ = "il_notification"
     id = Column(Integer, primary_key=True)
-    channel = Column(String)        # mock: slack | teams
+    channel = Column(String)
     message = Column(Text)
     idea_id = Column(String)
     created_at = Column(DateTime(timezone=True), default=now)
@@ -223,17 +236,141 @@ def reconcile_collaborated_ideas(connection):
                 ))
 
 
+def remove_unused_columns(connection):
+    unused_columns = {
+        "il_idea": ("reviewer",),
+        "il_collaboration": ("requester_choice", "recipient_choice"),
+        "il_merge_proposal": ("parent_id", "decided_by"),
+    }
+    inspector = inspect(connection)
+    for table, columns in unused_columns.items():
+        existing = {column["name"] for column in inspector.get_columns(table)}
+        for column in columns:
+            if column not in existing:
+                continue
+            quoted_table = f'"{table}"'
+            quoted_column = f'"{column}"'
+            populated = connection.exec_driver_sql(
+                f"SELECT COUNT(*) FROM {quoted_table} WHERE {quoted_column} IS NOT NULL"
+            ).scalar_one()
+            if populated:
+                raise RuntimeError(
+                    f"Refusing to drop {table}.{column}: it contains {populated} non-null values."
+                )
+            connection.exec_driver_sql(
+                f"ALTER TABLE {quoted_table} DROP COLUMN {quoted_column}"
+            )
+            inspector = inspect(connection)
+
+
+def migrate_implementation_progress(connection):
+    table = ImplementationProgress.__tablename__
+    existing = {column["name"] for column in inspect(connection).get_columns(table)}
+    legacy_columns = {"percentage", "stage_percentages", "workflow_stage"} & existing
+    if not legacy_columns:
+        return
+
+    fields = ["idea_id", "stage"]
+    fields.extend(column for column in ("percentage", "stage_percentages", "workflow_stage") if column in existing)
+    rows = connection.exec_driver_sql(
+        f"SELECT {', '.join(fields)} FROM {table}"
+    ).mappings().all()
+    for row in rows:
+        percentage = row.get("percentage")
+        stage_percentages = row.get("stage_percentages")
+        if isinstance(stage_percentages, str):
+            stage_percentages = json.loads(stage_percentages)
+        if percentage not in (None, 0) or stage_percentages:
+            connection.execute(AuditEvent.__table__.insert().values(
+                idea_id=row["idea_id"],
+                actor="system",
+                action="legacy_progress_percentages_archived",
+                detail={
+                    "percentage": percentage,
+                    "stage_percentages": stage_percentages,
+                },
+            ))
+
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql(
+            "CREATE TABLE il_implementation_progress_new ("
+            "idea_id VARCHAR NOT NULL PRIMARY KEY, "
+            "stage VARCHAR NOT NULL, "
+            "CONSTRAINT ck_implementation_stage CHECK "
+            "(stage IN ('Design', 'Development', 'Testing', 'Maintenance', 'Live')), "
+            "FOREIGN KEY(idea_id) REFERENCES il_idea (id))"
+        )
+        for row in rows:
+            stage = row.get("workflow_stage") or row["stage"]
+            connection.exec_driver_sql(
+                "INSERT INTO il_implementation_progress_new (idea_id, stage) VALUES (?, ?)",
+                (row["idea_id"], stage),
+            )
+        connection.exec_driver_sql(f"DROP TABLE {table}")
+        connection.exec_driver_sql(
+            f"ALTER TABLE il_implementation_progress_new RENAME TO {table}"
+        )
+        return
+
+    for row in rows:
+        stage = row.get("workflow_stage") or row["stage"]
+        connection.execute(
+            ImplementationProgress.__table__.update()
+            .where(ImplementationProgress.idea_id == row["idea_id"])
+            .values(stage=stage)
+        )
+    if connection.dialect.name == "postgresql":
+        connection.exec_driver_sql(
+            f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS ck_implementation_percentage"
+        )
+    for column in legacy_columns:
+        connection.exec_driver_sql(f"ALTER TABLE {table} DROP COLUMN {column}")
+
+
+def provision_bootstrap_admin(connection):
+    from .security import hash_password, verify_password
+
+    email = os.getenv("IDEALOOP_ADMIN_EMAIL", "").strip().casefold()
+    password = os.getenv("IDEALOOP_ADMIN_PASSWORD", "")
+    if not email and not password:
+        return
+    if not email or not password:
+        raise RuntimeError("Set both IDEALOOP_ADMIN_EMAIL and IDEALOOP_ADMIN_PASSWORD.")
+
+    current = connection.execute(
+        select(User.id, User.password_hash, User.is_bootstrap).where(func.lower(User.email) == email)
+    ).mappings().one_or_none()
+    if current and not current["is_bootstrap"]:
+        raise RuntimeError("IDEALOOP_ADMIN_EMAIL is already assigned to a non-Admin account.")
+
+    password_hash = (
+        current["password_hash"]
+        if current and verify_password(password, current["password_hash"])
+        else hash_password(password)
+    )
+    values = {
+        "name": os.getenv("IDEALOOP_ADMIN_NAME", "").strip() or email.split("@", 1)[0] or email,
+        "email": email,
+        "department": os.getenv("IDEALOOP_ADMIN_DEPARTMENT", "").strip(),
+        "password_hash": password_hash,
+        "role": "committee",
+        "is_bootstrap": True,
+    }
+    if current:
+        connection.execute(User.__table__.update().where(User.id == current["id"]).values(**values))
+    else:
+        connection.execute(User.__table__.insert().values(id=str(uuid4()), **values))
+
+
 def init_db():
     Base.metadata.create_all(engine)
-    # Keep existing undecided ideas in the admin review queue.
     with engine.begin() as connection:
-        columns = inspect(connection).get_columns(ImplementationProgress.__tablename__)
-        if not any(column["name"] == "stage_percentages" for column in columns):
-            connection.exec_driver_sql("ALTER TABLE il_implementation_progress ADD COLUMN stage_percentages JSON")
-        if not any(column["name"] == "workflow_stage" for column in columns):
-            connection.exec_driver_sql("ALTER TABLE il_implementation_progress ADD COLUMN workflow_stage VARCHAR(30)")
+        remove_unused_columns(connection)
+        migrate_implementation_progress(connection)
+        # Keep existing undecided ideas in the admin review queue.
         connection.execute(Idea.__table__.update().where(Idea.status == "Parked").values(status="Under Review"))
         connection.execute(Evaluation.__table__.update().where(
             Evaluation.recommendation == "park"
         ).values(recommendation="reject"))
         reconcile_collaborated_ideas(connection)
+        provision_bootstrap_admin(connection)

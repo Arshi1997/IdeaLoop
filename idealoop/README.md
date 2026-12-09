@@ -12,7 +12,7 @@ One agent, one playbook per function. The AI recommends; people decide; code enf
 
 ## How it fits together
 - `agent.py`: `run_playbook(name, payload)` builds the agent from one `SKILL.md`: its instructions, **only** its `allowed-tools`, and its output schema (`schemas.py`). `copilot` is the same agent in chat form (AgentOS), with every playbook loaded as an Agno skill.
-- `services.py`: the parts that must not depend on a model. These are the state machine, role checks, audit trail, merges, mock Slack/Teams notifications and the dashboard maths.
+- `services.py`: the parts that must not depend on a model. These are the state machine, role checks, audit trail, merges, workflow notifications and the dashboard maths.
 - `similarity.py`: stage 1 of duplicate detection (no LLM). Swap in pgvector here.
 - `api.py`: REST endpoints under `/api/idealoop` (see `/docs`).
 
@@ -25,7 +25,7 @@ python -m idealoop.seed --reset     # load the 8 sample ideas (add --ai to evalu
 python main.py                      # API at http://127.0.0.1:8000/docs, agent in AgentOS
 python idealoop/evals/run_evals.py  # "Our AI got N/8 as expected" + evals/out/report.html
 ```
-Settings (env): `IDEALOOP_MODEL` (default `claude-opus-5-5`), `IDEALOOP_EFFORT` (default `medium`), `IDEALOOP_DB_URL` (default local SQLite), `IDEALOOP_WEIGHTS` (JSON), `IDEALOOP_PROVIDER=ollama` for the local model.
+Settings (env): `IDEALOOP_MODEL` (default `claude-opus-5-5`), `IDEALOOP_EFFORT` (default `medium`), `IDEALOOP_DB_URL` (default local SQLite), `IDEALOOP_WEIGHTS` (JSON), `IDEALOOP_PROVIDER=ollama` for the local model. Configure initial Admin access with `IDEALOOP_ADMIN_EMAIL` and `IDEALOOP_ADMIN_PASSWORD`. Evaluation case data is used only by the AI evaluation harness and is not loaded by application startup.
 
 ## Changing a playbook
 Edit its `SKILL.md`, bump `metadata.version`, then rerun the evals. Each evaluation stores the playbook version that produced it.

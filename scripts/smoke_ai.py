@@ -1,9 +1,9 @@
 """IdeaLoop AI smoke test - checks the AI layer end to end without the frontend.
 
-Run from the folder that contains the `idealoop/` package (your fastAPI/ folder):
+Run from the repository root:
     cp idealoop/idealoop.db idealoop/idealoop.db.bak     # this script writes evaluations etc.
-    python smoke_ai.py                 # all checks
-    python smoke_ai.py --offline       # only checks that need no LLM calls
+    python scripts/smoke_ai.py                 # all checks
+    python scripts/smoke_ai.py --offline       # only checks that need no LLM calls
 
 Each check prints PASS / FAIL / WARN. Read the printed AI outputs too - a PASS means
 "ran and returned the right shape", you still judge whether the content is sensible.
@@ -11,7 +11,9 @@ Each check prints PASS / FAIL / WARN. Read the printed AI outputs too - a PASS m
 import json
 import sys
 import traceback
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 OFFLINE = "--offline" in sys.argv
 results = []
 

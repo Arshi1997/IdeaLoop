@@ -1,9 +1,9 @@
 """IdeaLoop setup check: confirms config, keys, code, playbooks and the model agree.
 
-Run from the folder that contains your package:
-    python -m <your_package>.check_setup            # offline checks + one tiny model call
-    python -m <your_package>.check_setup --offline  # skip all network calls
-    python -m <your_package>.check_setup --all      # also ping every provider whose key is set
+Run from the repository root:
+    python -m idealoop.check_setup            # offline checks + one tiny model call
+    python -m idealoop.check_setup --offline  # skip all network calls
+    python -m idealoop.check_setup --all      # also ping every provider whose key is set
 
 Exit code 0 = all good, 1 = something failed.
 """
