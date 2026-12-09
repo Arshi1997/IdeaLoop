@@ -2,7 +2,6 @@ import { NavLink } from "react-router-dom";
 
 import {
   LayoutDashboard,
-  PlusCircle,
   Lightbulb,
   CheckCircle,
   XCircle,
@@ -25,34 +24,9 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: LayoutDashboard
     },
     {
-      name: "New Idea",
-      path: "/user/new-idea",
-      icon: PlusCircle
-    },
-    {
       name: "My Ideas",
       path: "/user/my-ideas",
       icon: Lightbulb
-    },
-    {
-      name: "Accepted Ideas",
-      path: "/user/accepted",
-      icon: CheckCircle
-    },
-    {
-      name: "Needs Revision",
-      path: "/user/needs-revision",
-      icon: XCircle
-    },
-    {
-      name: "Collaborations",
-      path: "/user/collaborations",
-      icon: Users
-    },
-    {
-      name: "On Hold",
-      path: "/user/on-hold",
-      icon: Clock
     },
     {
       name: "Progress Tracking",
@@ -99,8 +73,8 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: CheckCircle
     },
     {
-      name: "Needs Revision",
-      path: "/admin/needs-revision",
+      name: "Rejected Ideas",
+      path: "/admin/rejected",
       icon: XCircle
     },
     {
@@ -124,7 +98,7 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: ChartNoAxesCombined
     },
     {
-      name: "User Management",
+      name: "People & Projects",
       path: "/admin/users",
       icon: Users
     },

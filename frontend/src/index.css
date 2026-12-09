@@ -6,19 +6,25 @@
 }
 
 :root {
-  font-family: Arial, Helvetica, sans-serif;
-  color: #1e293b;
-  background-color: #f1f5f9;
+  font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+  color: #3d3b38;
+  background-color: #f4f3f0;
   color-scheme: light;
 
-  --primary-color: #2563eb;
-  --primary-hover: #1d4ed8;
-  --background-color: #f1f5f9;
-  --text-color: #1e293b;
-  --secondary-text: #64748b;
-  --border-color: #dbe2ea;
+  --primary-color: #e88543;
+  --primary-hover: #d87332;
+  --background-color: #f4f3f0;
+  --text-color: #3d3b38;
+  --secondary-text: #76736e;
+  --border-color: #e2dfd9;
   --white: #ffffff;
 }
+
+::selection { background:#f9d7b8; color:#573b28; }
+html { scroll-behavior:smooth; }
+body { color:var(--text-color); background:var(--background-color); -webkit-font-smoothing:antialiased; }
+button:disabled { cursor:not-allowed; opacity:.58; }
+input,select,textarea { accent-color:var(--primary-color); }
 
 body {
   margin: 0;
@@ -52,7 +58,10 @@ a {
 }
 
 button:focus-visible,
-a:focus-visible {
+ a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 3px;
 }

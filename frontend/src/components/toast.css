@@ -36,7 +36,7 @@
 }
 
 .toast-info {
-  border-left-color: #2563eb;
+  border-left-color: #e88543;
 }
 
 .toast-success .toast-icon {
@@ -48,7 +48,7 @@
 }
 
 .toast-info .toast-icon {
-  color: #2563eb;
+  color: #d87332;
 }
 
 .toast-icon {
@@ -99,4 +99,8 @@
     width: calc(100vw - 24px);
     max-width: none;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-toast { animation: none; }
 }
