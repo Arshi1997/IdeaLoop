@@ -221,7 +221,13 @@ def join_existing_idea(db, idea_id: str, user: str, note: str = "") -> dict:
 
 
 def weighted_overall(scores: dict) -> float:
-    return round(sum(WEIGHTS[c] * scores[c]["score"] for c in CRITERIA) / sum(WEIGHTS.values()), 2)
+    criteria = [criterion for criterion in CRITERIA if criterion in scores]
+    total_weight = sum(WEIGHTS[criterion] for criterion in criteria)
+    return round(
+        sum(WEIGHTS[criterion] * scores[criterion]["score"] for criterion in criteria)
+        / total_weight,
+        2,
+    )
 
 
 def latest_evaluation(db, idea_id, idea_version=None) -> Evaluation | None:
