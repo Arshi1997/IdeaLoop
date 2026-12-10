@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import BrandWordmark from "../../components/BrandWordmark";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Send, Sparkles } from "lucide-react";
 import { formatApiError, sendChatMessage } from "../../api/idealoopApi";
 import "./ChatbotPage.css";
@@ -51,7 +52,7 @@ export default function ChatbotPage() {
         ? ["Approve a low-risk idea", "Request revision", "Explain the rejected ideas"]
         : ["Show my submitted ideas", "Explain the latest score", "Find similar ideas"]);
     } catch (err) {
-      setError(formatApiError(err, "Unable to reach IdeaLoop AI."));
+      setError(formatApiError(err, "Unable to reach IdeaPool AI."));
       setInput((previous) => previous || text);
     } finally {
       setSending(false);
@@ -63,7 +64,7 @@ export default function ChatbotPage() {
       <header className="copilot-header">
         <span className="copilot-icon"><Bot size={25} aria-hidden="true" /></span>
         <div>
-          <h1 id="copilot-title">IdeaLoop Copilot</h1>
+          <h1 id="copilot-title"><BrandWordmark /> Copilot</h1>
           <p>Ask about submitted ideas, scores, or potential overlaps.</p>
         </div>
       </header>
@@ -82,7 +83,7 @@ export default function ChatbotPage() {
         )}
         {messages.map(({ sender, text }, index) => (
           <article className={`copilot-message ${sender}`} key={index}>
-            <strong>{sender === "ai" ? "IdeaLoop AI" : "You"}</strong>
+            <strong>{sender === "ai" ? "IdeaPool AI" : "You"}</strong>
             <p>{text}</p>
           </article>
         ))}
@@ -95,14 +96,14 @@ export default function ChatbotPage() {
             ))}
           </div>
         )}
-        {sending && <p className="copilot-thinking" role="status">IdeaLoop AI is thinking…</p>}
+        {sending && <p className="copilot-thinking" role="status">IdeaPool AI is thinking…</p>}
         {error && <p className="error-message" role="alert">{error}</p>}
       </div>
       <form className="copilot-compose" onSubmit={(event) => {
         event.preventDefault();
         sendPrompt(input);
       }}>
-        <input aria-label="Message IdeaLoop AI" placeholder="Ask IdeaLoop AI…" value={input}
+        <input aria-label="Message IdeaPool AI" placeholder="Ask IdeaPool AI…" value={input}
           onChange={(event) => setInput(event.target.value)} />
         <button type="submit" className="primary-button" disabled={sending || !input.trim()}>
           <Send size={16} aria-hidden="true" /> Send

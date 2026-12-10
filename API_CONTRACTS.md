@@ -1,4 +1,4 @@
-# IdeaLoop API contracts
+# IdeaPool API contracts
 
 The React development server proxies requests to FastAPI. All paths below use the `/api/idealoop` prefix. JSON request and response bodies are used unless indicated. FastAPI publishes the full route schema at `/docs`.
 
@@ -78,3 +78,9 @@ Matching runs when the user submits. Collaboration matching can offer distinct i
 ## Errors and identity
 
 Errors use `detail`. Typical statuses are 400 for a rejected workflow action or stale revision, 401 for invalid credentials, 403 for a disallowed participant, 404 for a missing record, 422 for invalid input, and 502 when AI generation fails. Actors and roles remain caller-supplied and are not production authorization.
+
+## Notification filters
+
+`GET /api/idealoop/notifications` returns a `kind` for each event: `review_alert`, `submission`, `status`, `collaboration`, `implementation`, `ai`, or `idea`. The frontend filters the returned inbox by kind and searches messages and idea or collaboration IDs. The existing actor and role visibility rules apply.
+
+Notification events also include `idea_status` for idea-linked notices. Submission and workflow events use the status recorded by the event. Other idea notices use the current idea status. The Notifications page groups collaboration notices separately using `collab_id`.

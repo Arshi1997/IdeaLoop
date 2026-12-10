@@ -1,4 +1,4 @@
-"""Validated request models for the IdeaLoop HTTP API."""
+"""Validated request models for the IdeaPool HTTP API."""
 
 from decimal import Decimal
 from datetime import datetime
@@ -75,6 +75,7 @@ class FormSuggestionsIn(BaseModel):
 
 class RevisionIn(BaseModel):
     author: str
+    department: str | None = None
     title: str = ""
     description: str = ""
     expected_impact: str = ""

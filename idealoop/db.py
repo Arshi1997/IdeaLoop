@@ -1,9 +1,10 @@
-"""IdeaLoop tables. Everything a human or the AI changes leaves an AuditEvent."""
+"""IdeaPool tables. Everything a human or the AI changes leaves an AuditEvent."""
 from datetime import datetime, timezone
 import json
 import os
-from uuid import uuid4
 
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy import JSON, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, func, inspect, select
 
@@ -46,6 +47,27 @@ class User(Base):
     role = Column(String, nullable=False, default="employee")
     is_bootstrap = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=now)
+
+
+class UserIdSequence(Base):
+    __tablename__ = "il_user_id_sequence"
+    prefix = Column(String, primary_key=True)
+    last_number = Column(Integer, nullable=False)
+
+
+def allocate_user_id(connection, prefix):
+    table = UserIdSequence.__table__
+    dialect = connection.dialect.name if hasattr(connection, "dialect") else connection.get_bind().dialect.name
+    insert = {"sqlite": sqlite_insert, "postgresql": postgres_insert}[dialect]
+    increment = insert(table).values(prefix=prefix, last_number=1).on_conflict_do_update(
+        index_elements=[table.c.prefix],
+        set_={"last_number": table.c.last_number + 1},
+    ).returning(table.c.last_number)
+    while True:
+        number = connection.execute(increment).scalar_one()
+        reference = f"{prefix}-{number:03d}"
+        if connection.execute(select(User.id).where(User.id == reference)).scalar_one_or_none() is None:
+            return reference
 
 
 class Project(Base):
@@ -359,7 +381,7 @@ def provision_bootstrap_admin(connection):
     if current:
         connection.execute(User.__table__.update().where(User.id == current["id"]).values(**values))
     else:
-        connection.execute(User.__table__.insert().values(id=str(uuid4()), **values))
+        connection.execute(User.__table__.insert().values(id=allocate_user_id(connection, "ADMIN"), **values))
 
 
 def init_db():

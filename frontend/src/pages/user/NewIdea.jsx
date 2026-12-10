@@ -1,3 +1,5 @@
+import IdeaFormFields from "../../components/IdeaFormFields";
+import { buildDescription } from "../../data/ideaForm";
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Sparkles, Users } from "lucide-react";
@@ -30,38 +32,18 @@ const EMPTY_FORM = {
 const ideaFields = Object.keys(EMPTY_FORM);
 const rupeeAmount = /^[0-9]+(?:[.][0-9]{1,2})?$/;
 
-function buildDescription(form) {
-  const parts = [];
-  if (form.problem?.trim()) {
-    parts.push(`Problem Statement:\n${form.problem.trim()}`);
-  }
-  if (form.solution?.trim()) {
-    parts.push(`Proposed Solution:\n${form.solution.trim()}`);
-  }
-  const meta = [
-    form.category?.trim() && `Category: ${form.category.trim()}`,
-    form.techStack?.trim() && `Tech Stack: ${form.techStack.trim()}`,
-    form.effort?.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
-    form.timeline?.trim() && `Timeline: ${form.timeline.trim()} days`,
-  ].filter(Boolean);
-  if (meta.length) {
-    parts.push(meta.join(" | "));
-  }
-  if (form.futureScope?.trim()) {
-    parts.push(`Future Scope:\n${form.futureScope.trim()}`);
-  }
-  if (form.risks?.trim()) {
-    parts.push(`Risks & Dependencies:\n${form.risks.trim()}`);
-  }
-  return parts.join("\n\n");
-}
-
 function NewIdea() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const draftId = searchParams.get("draftId");
+  const requestedDraftId = searchParams.get("draftId");
 
   const { drafts, saveDraft, removeDraft, refreshIdeas } = useIdeas();
+  const viewerEmail = getSessionActor().email.trim().toLowerCase();
+  const existingDraft = requestedDraftId && drafts.find((draft) =>
+    draft.email?.trim().toLowerCase() === viewerEmail &&
+    [draft.id, draft.legacyId, draft.previousId].includes(requestedDraftId)
+  );
+  const draftId = existingDraft?.id;
 
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -71,15 +53,7 @@ function NewIdea() {
   const [suggesting, setSuggesting] = useState(false);
   const formRevision = useRef(0);
 
-  const [form, setForm] = useState(() => {
-    if (draftId) {
-      const existing = drafts.find((d) => d.id === draftId);
-      if (existing) {
-        return { ...EMPTY_FORM, ...existing };
-      }
-    }
-    return EMPTY_FORM;
-  });
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, ...existingDraft }));
 
   const hasContext = [form.title, form.problem, form.solution].some((value) => value.trim());
   const hasBlankFields = ideaFields.some((key) => !form[key].trim());
@@ -115,7 +89,7 @@ function NewIdea() {
     } catch (err) {
       if (revision === formRevision.current) {
         setSuggestionMessage(err.response?.status === 404
-          ? "The running backend is missing the AI suggestions endpoint. Restart the updated IdeaLoop backend and try again."
+          ? "The running backend is missing the AI suggestions endpoint. Restart the updated IdeaPool backend and try again."
           : formatApiError(err, "Could not load AI suggestions."));
       }
     } finally {
@@ -251,7 +225,7 @@ function NewIdea() {
           "Idea saved, but AI analysis is currently pending. You can retry it from the idea page."
         );
       } else {
-        toast.success("Idea submitted and evaluated by IdeaLoop AI!");
+        toast.success("Idea submitted and evaluated by IdeaPool AI!");
       }
 
       navigate(`/user/ideas/${encodeURIComponent(result.idea.id)}`);
@@ -296,7 +270,7 @@ function NewIdea() {
         <div>
           <h1>{draftId ? "Edit Idea" : "Submit New Idea"}</h1>
           <p>
-            Share your innovation with the organization. IdeaLoop checks for duplicates
+            Share your innovation with the organization. IdeaPool checks for duplicates
             and scores your idea automatically.
           </p>
         </div>
@@ -411,197 +385,7 @@ function NewIdea() {
           {suggestionMessage && <p role="status">{suggestionMessage}</p>}
         </section>
 
-        <div className="form-grid">
-          <div className="field full-width">
-            <label htmlFor="title">Idea Title *</label>
-            <input
-              id="title"
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              placeholder="Enter idea title"
-              maxLength={120}
-              required
-            />
-            <small className="char-limit">{form.title.length}/120 characters</small>
-          </div>
-
-          <div className="field">
-            <label htmlFor="department">Department *</label>
-            <select
-              id="department"
-              name="department"
-              value={form.department}
-              onChange={handleChange}
-              required
-            >
-              <option value="">Select Department</option>
-              <option>QA</option>
-              <option>Dev</option>
-              <option>Development</option>
-              <option>DevOps</option>
-              <option>DBA</option>
-              <option>PMO</option>
-              <option>Finance</option>
-              <option>HR</option>
-              <option>Admin</option>
-              <option>Other</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="category">Category *</label>
-            <select
-              id="category"
-              name="category"
-              value={form.category}
-              onChange={handleChange}
-              required
-            >
-              <option value="">Select Category</option>
-              <option>Automation</option>
-              <option>Artificial Intelligence</option>
-              <option>Process Improvement</option>
-              <option>Cost Optimization</option>
-              <option>Security</option>
-              <option>Other</option>
-            </select>
-          </div>
-
-          <div className="field full-width">
-            <label htmlFor="problem">Problem Statement / Description *</label>
-            <textarea
-              id="problem"
-              name="problem"
-              rows="4"
-              value={form.problem}
-              onChange={handleChange}
-              placeholder="Describe the existing problem"
-              maxLength={1200}
-              required
-            />
-            <small className="char-limit">{form.problem.length}/1200 characters</small>
-          </div>
-
-          <div className="field full-width">
-            <label htmlFor="solution">Proposed Solution *</label>
-            <textarea
-              id="solution"
-              name="solution"
-              rows="4"
-              value={form.solution}
-              onChange={handleChange}
-              placeholder="Describe your proposed solution"
-              maxLength={1200}
-              required
-            />
-            <small className="char-limit">{form.solution.length}/1200 characters</small>
-          </div>
-
-          <div className="field full-width">
-            <label htmlFor="impact">Expected Business Impact *</label>
-            <textarea
-              id="impact"
-              name="impact"
-              rows="3"
-              value={form.impact}
-              onChange={handleChange}
-              placeholder="Cost savings, time savings, productivity..."
-              maxLength={1000}
-              required
-            />
-            <small className="char-limit">{form.impact.length}/1000 characters</small>
-          </div>
-
-          <div className="field">
-            <label htmlFor="techStack">Technology Stack *</label>
-            <input
-              id="techStack"
-              name="techStack"
-              value={form.techStack}
-              onChange={handleChange}
-              placeholder="Python, React, AI..."
-              maxLength={200}
-              required
-            />
-            <small className="char-limit">{form.techStack.length}/200 characters</small>
-          </div>
-
-          <div className="field">
-            <label htmlFor="cost">Estimated Cost (₹) *</label>
-            <input
-              id="cost"
-              inputMode="decimal"
-              name="cost"
-              value={form.cost}
-              onChange={handleChange}
-              placeholder="Example: 5000.00"
-              maxLength={60}
-              required
-            />
-            <small className="char-limit">{form.cost.length}/60 characters</small>
-          </div>
-
-          <div className="field">
-            <label htmlFor="effort">Estimated Effort (hours) *</label>
-            <input
-              id="effort"
-              type="number"
-              name="effort"
-              min="1"
-              max="99999"
-              step="1"
-              value={form.effort}
-              onChange={handleChange}
-              placeholder="Example: 40"
-              required
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="timeline">Implementation Timeline (days) *</label>
-            <input
-              id="timeline"
-              type="number"
-              name="timeline"
-              min="1"
-              max="99999"
-              step="1"
-              value={form.timeline}
-              onChange={handleChange}
-              placeholder="Example: 14"
-              required
-            />
-          </div>
-
-          <div className="field full-width">
-            <label htmlFor="futureScope">Future Expansion Scope</label>
-            <textarea
-              id="futureScope"
-              name="futureScope"
-              rows="3"
-              value={form.futureScope}
-              onChange={handleChange}
-              placeholder="Describe possible future enhancements (optional)"
-              maxLength={1000}
-            />
-            <small className="char-limit">{form.futureScope.length}/1000 characters</small>
-          </div>
-
-          <div className="field full-width">
-            <label htmlFor="risks">Risks and Dependencies</label>
-            <textarea
-              id="risks"
-              name="risks"
-              rows="3"
-              value={form.risks}
-              onChange={handleChange}
-              placeholder="Describe potential risks and dependencies (optional)"
-              maxLength={1000}
-            />
-            <small className="char-limit">{form.risks.length}/1000 characters</small>
-          </div>
-        </div>
+        <IdeaFormFields form={form} onChange={handleChange} />
 
         <div className="form-actions">
           <button

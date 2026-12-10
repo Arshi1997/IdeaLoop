@@ -1,4 +1,4 @@
-"""Repository entrypoint for the IdeaLoop backend."""
+"""Repository entrypoint for the IdeaPool backend."""
 
 from idealoop.app import app, run
 

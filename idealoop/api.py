@@ -1,10 +1,11 @@
-"""HTTP routes for the IdeaLoop application."""
+"""HTTP routes for the IdeaPool application."""
 
 from fastapi import APIRouter, BackgroundTasks
 
 from . import controllers
 from .request_schemas import (
     Actor,
+    ArchiveIn,
     LoginIn,
     ChatIn,
     CollaborationInvite,
@@ -12,6 +13,7 @@ from .request_schemas import (
     CommentIn,
     FormSuggestionsIn,
     IdeaIn,
+    JoinIn,
     ImpactIn,
     ImplementationProgressIn,
     MailIn,
@@ -30,12 +32,17 @@ from .request_schemas import (
 )
 from .schemas import FormSuggestions
 
-router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
+router = APIRouter(prefix="/api/idealoop", tags=["IdeaPool"])
 
 
 @router.post("/auth/login", response_model=UserOut, summary="Authenticate a database-backed account")
 def login(body: LoginIn):
     return controllers.authenticate_user(body)
+
+
+@router.get("/auth/session", response_model=UserOut)
+def validate_session(user_id: str, email: str, role: Role):
+    return controllers.validate_account(user_id, email, role)
 
 
 @router.get("/admin/users", response_model=list[UserOut])
@@ -87,31 +94,7 @@ def suggest_form_fields(body: FormSuggestionsIn):
     return controllers.suggest_form_fields(body.fields)
 
 
-<<<<<<< HEAD
-class UpdateIn(BaseModel):
-    author: str
-    body: str
-
-
-class ImpactIn(BaseModel):
-    actor: str
-    realised: float
-    basis: Literal["estimated", "measured"]
-    
-class VersionDecisionIn(Actor):
-    reason: str = ""
-
-
-class ArchiveIn(Actor):
-    reason: str = ""
-
-
 # ---------- ideas
-@router.post("/ideas", summary="Submit an idea: duplicate check first, then save + evaluate",
-             description="Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
-                         "already exists. Resend with confirm_new=true to submit anyway, or call "
-                         "/ideas/{id}/join to join the existing idea. Otherwise returns status 'submitted'.")
-=======
 @router.post(
     "/ideas",
     summary="Submit an idea: duplicate check first, then save + evaluate",
@@ -121,7 +104,6 @@ class ArchiveIn(Actor):
         "/collabs/{id}/invite to invite its submitter. Otherwise returns status 'submitted'."
     ),
 )
->>>>>>> 4820390b44414be94e2d6f7e569570be4dde6a67
 def submit(body: IdeaIn):
     return controllers.submit_idea(body)
 
@@ -131,11 +113,11 @@ def analyse(idea_id: str):
 
 @router.get("/ai-pending", summary="Ideas saved without an AI evaluation (AI was unavailable)")
 def ai_pending():
-    return call(s.ideas_pending_ai)
+    return controllers.ai_pending()
 
 @router.post("/ideas/{idea_id}/join", summary="Join an existing idea as a contributor instead of submitting a duplicate")
 def join(idea_id: str, body: JoinIn):
-    return call(s.join_existing_idea, idea_id, body.actor, body.note)
+    return controllers.join_idea(idea_id, body.actor, body.note)
 
 @router.get("/ideas")
 def list_ideas(status: str = ""):
@@ -148,31 +130,20 @@ def delete_idea(idea_id: str, actor: str, role: Role = "employee"):
 
 @router.post("/ideas/{idea_id}/archive", summary="Archive an idea with a reason; all versions and history are kept")
 def archive(idea_id: str, body: ArchiveIn):
-    return call(s.archive_idea, idea_id, body.actor, body.role, body.reason)
+    return controllers.archive_idea(idea_id, body.actor, body.role, body.reason)
 
 
 @router.post("/ideas/{idea_id}/restore", summary="Restore an archived idea to its previous status")
 def restore(idea_id: str, body: Actor):
-    return call(s.restore_idea, idea_id, body.actor, body.role)
+    return controllers.restore_idea(idea_id, body.actor, body.role)
 
 @router.get("/ideas/{idea_id}", summary="Everything about one idea, including the audit trail")
 def get_idea(idea_id: str):
     return controllers.get_idea(idea_id)
 
 @router.get("/similar", summary="Live 'similar ideas exist' check while typing (no LLM)")
-<<<<<<< HEAD
-def similar(text: str):
-    hits = call(s.similar_while_typing, text)
-    return {"message": f"{len(hits)} similar idea(s) exist" if hits else "No similar ideas", "matches": hits}
-
-# ---------- AI playbooks
-@router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea + improve-idea")
-def evaluate(idea_id: str):
-    return call(lambda db: s.evaluation_view(s.evaluate_and_save(db, idea_id, "manual", "ai")))
-=======
 def similar(text: str, submitter: str):
     return controllers.find_similar(text, submitter)
->>>>>>> 4820390b44414be94e2d6f7e569570be4dde6a67
 
 
 @router.post("/ideas/{idea_id}/overlaps", summary="Run duplicate detection (similarity + detect-overlaps)")
@@ -312,6 +283,6 @@ def send_mail(body: MailIn):
     return controllers.send_mail(body)
 
 
-@router.post("/chat", summary="Chat with the IdeaLoop AI copilot")
+@router.post("/chat", summary="Chat with the IdeaPool AI copilot")
 def chat(body: ChatIn):
     return controllers.chat(body.message, body.actor, body.role)

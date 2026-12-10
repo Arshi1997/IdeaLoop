@@ -140,3 +140,109 @@
   .notification-item-icon { width: 32px; height: 32px; }
   .notification-item-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
+
+.notification-filters {
+  display: grid;
+  gap: 14px;
+  padding: 20px 0 4px;
+}
+
+.notification-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #ced7e2;
+  border-radius: 11px;
+  background: #f7f9fc;
+  color: #536274;
+}
+
+.notification-search:focus-within {
+  border-color: #a9511d;
+  outline: 2px solid #a9511d;
+  outline-offset: 2px;
+  background: #fff;
+}
+
+.notification-search input[type="search"],
+.notification-search input[type="search"]:focus {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.notification-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.notification-search button,
+.notification-types button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.notification-search button {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  color: #455569;
+  background: transparent;
+}
+
+.notification-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notification-types button {
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  color: #455569;
+  background: #f1f4f8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.notification-types button span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 6%);
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-search button:hover,
+.notification-types button:hover {
+  background: #e5eaf0;
+}
+
+.notification-types button[aria-pressed="true"] {
+  border-color: #e9b78f;
+  background: #ffead8;
+  color: #793b19;
+}
+
+.notification-search button:focus-visible,
+.notification-types button:focus-visible {
+  outline: 2px solid #a9511d;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notification-refreshing { animation: notification-spin 1s linear infinite; }
+}
+
+@keyframes notification-spin {
+  to { transform: rotate(360deg); }
+}

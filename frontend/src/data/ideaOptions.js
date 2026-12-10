@@ -1,7 +1,10 @@
 export const departmentOptions = [
   "QA",
+  "Dev",
   "Development",
   "DevOps",
+  "DBA",
+  "PMO",
   "Finance",
   "HR",
   "Admin",

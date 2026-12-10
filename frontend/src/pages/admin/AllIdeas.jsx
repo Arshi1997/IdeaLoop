@@ -25,6 +25,10 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
     ? null
     : [fixedStatus];
 
+  const statusOptions = [...new Set([...backendIdeas.map((idea) => idea.status), status])]
+    .filter((option) => option && option !== "All")
+    .sort((a, b) => a.localeCompare(b));
+
   const filteredIdeas = backendIdeas
     .filter((idea) => {
       const matchesSearch =
@@ -78,23 +82,26 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
             />
           </div>
 
-          {!fixedStatuses && (
+          {!fixedStatuses && statusOptions.length > 0 && (
             <select
               aria-label="Filter by status"
               value={status}
-              onChange={(e) => setParams(e.target.value === "All" ? {} : { status: e.target.value })}
+              onChange={(event) => {
+                const value = event.target.value;
+                setParams((previous) => {
+                  const next = new URLSearchParams(previous);
+                  if (value === "All") next.delete("status");
+                  else next.set("status", value);
+                  return next;
+                });
+              }}
             >
               <option value="All">All statuses</option>
-              <option value="Submitted">Submitted</option>
-              <option value="Re-submitted">Re-submitted</option>
-              <option value="Under Review">Under Review</option>
-              <option value="Needs Revision">Needs Revision</option>
-              <option value="Approved">Approved</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Delivered">Delivered</option>
-              <option value="Rejected">Rejected</option>
-              <option value="Merged">Merged</option>
-              <option value="Collabed">Collabed</option>
+              {statusOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option === "Pending" ? "Pending review" : option === "Active" ? "Approved & active" : option}
+                </option>
+              ))}
             </select>
           )}
 
@@ -111,6 +118,7 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
         </div>
 
         <IdeaTable
+          hideStatusFilter
           ideas={filteredIdeas}
           showUser
           onVisibleCountChange={setVisibleCount}

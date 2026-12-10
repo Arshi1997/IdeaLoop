@@ -62,6 +62,21 @@ export function formatApiError(err, fallback = "Request failed.") {
   return err?.message || fallback;
 }
 
+export function clearSession() {
+  ["userId", "name", "email", "role", "department", "idealoop-similar-draft"].forEach((key) => {
+    sessionStorage.removeItem(key);
+  });
+}
+
+export async function validateAccountSession(signal) {
+  const { email, backendRole } = getSessionActor();
+  const { data } = await api.get("/auth/session", {
+    params: { user_id: sessionStorage.getItem("userId"), email, role: backendRole },
+    signal,
+  });
+  return data;
+}
+
 export async function authenticateUser(email, password) {
   const { data } = await api.post("/auth/login", { email, password });
   return data;

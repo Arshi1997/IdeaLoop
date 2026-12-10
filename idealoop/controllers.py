@@ -36,6 +36,13 @@ def authenticate_user(body):
     return user
 
 
+def validate_account(user_id, email, role):
+    user = _run(organization_services.active_account, user_id, email, role)
+    if not user:
+        raise HTTPException(401, "Your IdeaPool session has ended. Sign in again.")
+    return user
+
+
 def list_users(actor, role):
     return _run(organization_services.list_users, actor, role)
 

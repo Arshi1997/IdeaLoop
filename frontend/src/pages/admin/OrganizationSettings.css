@@ -28,3 +28,21 @@
 @media(max-width:700px) { .org-people-list li { grid-template-columns:40px minmax(0,1fr) auto; gap:10px; }.org-user-department { grid-column:2; }.org-user-role { grid-column:2; grid-row:2; }.org-row-actions { grid-column:3; grid-row:1 / span 2; }.org-users-toolbar { grid-template-columns:1fr; }.org-users-toolbar .org-list-heading { margin-bottom:0; } }
 @media(max-width:700px) { .org-people-header { display:none; } }
 @media(max-width:520px) { .org-form-grid { grid-template-columns:1fr; }.org-project-form { align-items:stretch; flex-direction:column; }.org-project-form .primary-button { align-self:flex-start; }.idea-assignment-card .section-header { align-items:flex-start; flex-direction:column; }.org-people-list li { grid-template-columns:36px minmax(0,1fr) auto; padding:10px; }.org-people-list .org-avatar { width:34px; height:34px; } }
+
+.org-user-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.org-user-form .org-submit { display: flex; flex-wrap: wrap; gap: 8px; }
+.org-directory { margin-top: 18px; }
+.org-directory .org-users-toolbar { margin: 0 0 16px; padding: 0; border: 0; }
+.org-directory-heading, .org-user-name { display: flex; align-items: center; gap: 10px; }
+.org-directory-heading h2 { font-size: 18px; }
+.org-directory-heading p { margin-top: 3px; color: var(--secondary-text); font-size: 13px; }
+.org-user-search:focus-within { border-color: var(--primary-color); box-shadow: 0 0 0 2px #f8dcc6; }
+.org-user-search input:focus-visible { outline: none; }
+.org-users-table { min-width: 670px; }
+.org-users-table td { font-size: 13px; overflow-wrap: anywhere; }
+.org-users-table .org-row-actions { justify-content: flex-start; }
+.org-user-id { display: inline-block; border-radius: 5px; background: #edf3fa; color: #455a72; padding: 4px 6px; font-weight: 650; }
+.org-sort-button { display: inline-flex; gap: 6px; align-items: center; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.org-sort-button:hover { color: var(--primary-color); }
+.org-users-table .org-user-editing { background: #fff0e2; }
+@media (max-width: 700px) { .org-user-form { grid-template-columns: minmax(0, 1fr); } }

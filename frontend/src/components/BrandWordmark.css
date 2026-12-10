@@ -1,0 +1,59 @@
+.brand-wordmark {
+  display: inline-block;
+  padding-block: .45em;
+  white-space: nowrap;
+}
+
+.brand-wordmark-loop {
+  position: relative;
+  display: inline-block;
+}
+
+.brand-wordmark-top,
+.brand-wordmark-bottom {
+  position: absolute;
+  inset-inline: .24em;
+  height: .34em;
+  border: 1px solid currentColor;
+  pointer-events: none;
+}
+
+.brand-wordmark-letter,
+.brand-wordmark-top,
+.brand-wordmark-bottom {
+  color: #b4232f;
+}
+
+.brand-wordmark-top {
+  bottom: 100%;
+  border-bottom: 0;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+
+.brand-wordmark-bottom {
+  top: 100%;
+  border-top: 0;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+}
+
+.brand-wordmark-top::after,
+.brand-wordmark-bottom::after {
+  content: "";
+  position: absolute;
+  width: .16em;
+  height: .16em;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+}
+
+.brand-wordmark-top::after {
+  bottom: 0;
+  left: -1px;
+  transform: translateX(-50%) rotate(135deg);
+}
+
+.brand-wordmark-bottom::after {
+  top: 0;
+  right: -1px;
+  transform: translateX(50%) rotate(-45deg);
+}

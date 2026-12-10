@@ -1,3 +1,5 @@
+import IdeaFormFields from "../../components/IdeaFormFields";
+import { buildDescription } from "../../data/ideaForm";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -46,38 +48,25 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
 }
 
-function parseIdeaDescription(description = "") {
-  const read = (label) =>
-    description.match(new RegExp(`(?:^|\\n)${label}:\\s*([^\\n]+)`, "i"))?.[1]?.trim() || "";
-  const meta = description.match(/Category:\s*([^|\n]+).*?Tech Stack:\s*([^|\n]+).*?Estimated Effort:\s*([^|\n]+).*?Timeline:\s*([^|\n]+)/i);
+function ideaFormValues(idea) {
+  const description = idea.description || "";
+  const read = (label) => description.match(new RegExp(`(?:^|[|\\n])\\s*${label}:\\s*([^|\\n]+)`, "i"))?.[1]?.trim() || "";
   const section = (label) =>
     description.match(new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n\\n[A-Z][^:\\n]+:|$)`, "i"))?.[1]?.trim() || "";
   return {
-    category: meta?.[1]?.trim() || read("Category"),
-    techStack: meta?.[2]?.trim() || read("Tech Stack"),
-    effort: meta?.[3]?.replace(/\D/g, "") || read("Estimated Effort").replace(/\D/g, ""),
-    timeline: meta?.[4]?.replace(/\D/g, "") || read("Timeline").replace(/\D/g, ""),
-    problem: section("Problem Statement"),
+    title: idea.title || "",
+    department: idea.department || "",
+    category: read("Category"),
+    problem: section("Problem Statement") || description,
     solution: section("Proposed Solution"),
+    impact: idea.expected_impact || "",
+    techStack: read("Tech Stack"),
+    cost: read("Estimated Cost").replace(/^INR\s*/i, ""),
+    effort: read("Estimated Effort").replace(/\D/g, ""),
+    timeline: read("Timeline").replace(/\D/g, ""),
     futureScope: section("Future Scope"),
     risks: section("Risks & Dependencies"),
   };
-}
-
-function buildRevisionDescription(form) {
-  const sections = [];
-  if (form.problem.trim()) sections.push(`Problem Statement:\n${form.problem.trim()}`);
-  if (form.solution.trim()) sections.push(`Proposed Solution:\n${form.solution.trim()}`);
-  const meta = [
-    form.category.trim() && `Category: ${form.category.trim()}`,
-    form.techStack.trim() && `Tech Stack: ${form.techStack.trim()}`,
-    form.effort.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
-    form.timeline.trim() && `Timeline: ${form.timeline.trim()} days`,
-  ].filter(Boolean);
-  if (meta.length) sections.push(meta.join(" | "));
-  if (form.futureScope.trim()) sections.push(`Future Scope:\n${form.futureScope.trim()}`);
-  if (form.risks.trim()) sections.push(`Risks & Dependencies:\n${form.risks.trim()}`);
-  return sections.join("\n\n");
 }
 
 function IdeaDetails() {
@@ -97,20 +86,7 @@ function IdeaDetails() {
 
   // Edit / Revise state
   const [editing, setEditing] = useState(false);
-  const [reviseForm, setReviseForm] = useState({
-    title: "",
-    description: "",
-    expected_impact: "",
-    department: "",
-    category: "",
-    problem: "",
-    solution: "",
-    techStack: "",
-    effort: "",
-    timeline: "",
-    futureScope: "",
-    risks: "",
-  });
+  const [reviseForm, setReviseForm] = useState(() => ideaFormValues({}));
 
   // Override state
   const [accepted, setAccepted] = useState({});
@@ -137,21 +113,7 @@ function IdeaDetails() {
       if (isAdmin && ["Submitted", "Re-submitted", "Under Review"].includes(idea.status)) {
         setActiveTab("Review");
       }
-      const parsed = parseIdeaDescription(idea.description);
-      setReviseForm({
-        title: idea.title || "",
-        description: parsed.problem || idea.description || "",
-        expected_impact: idea.expected_impact || "",
-        department: idea.department || "",
-        category: parsed.category,
-        problem: parsed.problem,
-        solution: parsed.solution,
-        techStack: parsed.techStack,
-        effort: parsed.effort,
-        timeline: parsed.timeline,
-        futureScope: parsed.futureScope,
-        risks: parsed.risks,
-      });
+      setReviseForm(ideaFormValues(idea));
       setOwnerInput(idea.owner || idea.submitter || actor);
 
       const latestEv = data.ai_status === "done" ? data.evaluations?.at(-1) : null;
@@ -271,14 +233,20 @@ function IdeaDetails() {
       toast.error("Title, problem statement and proposed solution are required.");
       return;
     }
-    const description = buildRevisionDescription(reviseForm);
+    const cost = reviseForm.cost.trim();
+    if (cost && !/^\d+(?:\.\d{1,2})?$/.test(cost)) {
+      toast.error("Enter a valid estimated cost in rupees.");
+      return;
+    }
+    const description = [buildDescription(reviseForm), cost && `Estimated Cost: INR ${cost}`].filter(Boolean).join("\n\n");
     const res = await runAction(
       () =>
         refineIdea(idea.id, {
           author: actor,
           title: reviseForm.title.trim(),
           description,
-          expected_impact: reviseForm.expected_impact.trim(),
+          expected_impact: reviseForm.impact.trim(),
+          department: reviseForm.department.trim() || undefined,
         }),
       (r) =>
         r?.delta !== null && r?.delta !== undefined
@@ -612,21 +580,7 @@ function IdeaDetails() {
                 className="primary-button"
                 disabled={busy}
                 onClick={() => {
-                  const parsed = parseIdeaDescription(idea.description);
-                  setReviseForm({
-                    title: idea.title || "",
-                    description: parsed.problem || idea.description || "",
-                    expected_impact: idea.expected_impact || "",
-                    department: idea.department || "",
-                    category: parsed.category,
-                    problem: parsed.problem,
-                    solution: parsed.solution,
-                    techStack: parsed.techStack,
-                    effort: parsed.effort,
-                    timeline: parsed.timeline,
-                    futureScope: parsed.futureScope,
-                    risks: parsed.risks,
-                  });
+                  setReviseForm(ideaFormValues(idea));
                   setEditing(true);
                 }}
               >
@@ -636,107 +590,8 @@ function IdeaDetails() {
             )}
           </div>
 
-          <div className="form-grid">
-            <div className="field full-width">
-              <label htmlFor="rev-title">Title</label>
-              {editing ? (
-                <input
-                  id="rev-title"
-                  value={reviseForm.title}
-                  onChange={(e) =>
-                    setReviseForm({ ...reviseForm, title: e.target.value })
-                  }
-                />
-              ) : (
-                <p className="detail-value">{idea.title}</p>
-              )}
-            </div>
-
-            <div className="field">
-              <label>Department</label>
-              {editing ? (
-                <input value={reviseForm.department} maxLength={30} onChange={(e)=>setReviseForm({...reviseForm,department:e.target.value})}/>
-              ) : <p className="detail-value">{idea.department || "Not specified"}</p>}
-            </div>
-
-            {editing && (
-              <div className="field">
-                <label htmlFor="rev-category">Category</label>
-                <input id="rev-category" value={reviseForm.category} maxLength={40} onChange={(e)=>setReviseForm({...reviseForm,category:e.target.value})}/>
-              </div>
-            )}
-
-            <div className="field">
-              <label>Contributors</label>
-              <p className="detail-value">
-                {(idea.contributors || []).join(", ") || idea.submitter || "—"}
-              </p>
-            </div>
-
-
-            {!editing && (
-              <div className="field">
-                <label>Execution Owner</label>
-                <p className="detail-value">{idea.owner || "Unassigned"}</p>
-              </div>
-            )}
-
-            <div className="field full-width">
-              <label htmlFor="rev-desc">Description</label>
-              {editing ? (
-                <textarea
-                  id="rev-desc"
-                  rows={6}
-                  value={reviseForm.problem}
-                  onChange={(e) =>
-                    setReviseForm({ ...reviseForm, problem: e.target.value })
-                  }
-                  maxLength={1200}
-                />
-              ) : (
-                <p className="detail-value">{idea.description}</p>
-              )}
-            </div>
-
-            {editing && (
-              <div className="field full-width">
-                <label htmlFor="rev-solution">Proposed Solution</label>
-                <textarea id="rev-solution" rows={5} value={reviseForm.solution} maxLength={1200} onChange={(e)=>setReviseForm({...reviseForm,solution:e.target.value})}/>
-                <small className="char-limit">{reviseForm.solution.length}/1200 characters</small>
-              </div>
-            )}
-
-            {editing && (
-              <>
-                <div className="field"><label>Technology Stack</label><input value={reviseForm.techStack} maxLength={200} onChange={(e)=>setReviseForm({...reviseForm,techStack:e.target.value})}/><small className="char-limit">{reviseForm.techStack.length}/200 characters</small></div>
-                <div className="field"><label>Estimated Effort (hours)</label><input type="number" min="1" max="99999" value={reviseForm.effort} onChange={(e)=>setReviseForm({...reviseForm,effort:e.target.value})}/></div>
-                <div className="field"><label>Implementation Timeline (days)</label><input type="number" min="1" max="99999" value={reviseForm.timeline} onChange={(e)=>setReviseForm({...reviseForm,timeline:e.target.value})}/></div>
-                <div className="field full-width"><label>Future Expansion Scope</label><textarea rows={3} maxLength={1000} value={reviseForm.futureScope} onChange={(e)=>setReviseForm({...reviseForm,futureScope:e.target.value})}/><small className="char-limit">{reviseForm.futureScope.length}/1000 characters</small></div>
-                <div className="field full-width"><label>Risks and Dependencies</label><textarea rows={3} maxLength={1000} value={reviseForm.risks} onChange={(e)=>setReviseForm({...reviseForm,risks:e.target.value})}/><small className="char-limit">{reviseForm.risks.length}/1000 characters</small></div>
-              </>
-            )}
-
-            <div className="field full-width">
-              <label htmlFor="rev-impact">Expected Impact</label>
-              {editing ? (
-                <textarea
-                  id="rev-impact"
-                  rows={3}
-                  value={reviseForm.expected_impact}
-                  onChange={(e) =>
-                    setReviseForm({
-                      ...reviseForm,
-                      expected_impact: e.target.value,
-                    })
-                  }
-                />
-              ) : (
-                <p className="detail-value">
-                  {idea.expected_impact || "Not provided"}
-                </p>
-              )}
-            </div>
-          </div>
+          <IdeaFormFields form={editing ? reviseForm : ideaFormValues(idea)} readOnly={!editing || busy}
+            onChange={(event) => setReviseForm((previous) => ({ ...previous, [event.target.name]: event.target.value }))} />
 
           {editing && (
             <div className="form-actions">
