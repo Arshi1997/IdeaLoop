@@ -32,6 +32,13 @@ class GuideReply(BaseModel):
     reply: str = Field(min_length=1, max_length=16000)
 
 
+class GuidePlanningReply(GuideReply):
+    question: str = Field(default="", max_length=500)
+
+
+MAX_CLARIFICATIONS = 3
+
+
 def idea_context(db, idea_id, request):
     user = db.get(User, request.user_id)
     if not user or user.email.casefold() != request.email.casefold():
@@ -100,12 +107,20 @@ def _draft_sections(text):
     return [(heading, paragraphs) for heading, paragraphs in sections if paragraphs]
 
 
+def _without_questions(text):
+    return re.sub(r"[^.!?\n]*\?", "", text).strip()
+
+
 def _conversation_sections(idea, history):
     sections = [
         ("Idea overview", [idea.get("description") or ""]),
         ("Expected impact", [idea.get("expected_impact") or "To be confirmed."]),
     ]
-    latest_plan = next((turn.text for turn in reversed(history) if turn.sender == "ai"), "")
+    latest_plan = next(
+        (plan for turn in reversed(history) if turn.sender == "ai"
+         if (plan := _without_questions(turn.text))),
+        "",
+    )
     if latest_plan:
         sections.append(("Latest plan discussed", [latest_plan]))
     else:
@@ -113,9 +128,6 @@ def _conversation_sections(idea, history):
             "Confirm the scope, implementation phases, owners, and dependencies.",
             "Define acceptance criteria, a pilot rollout, rollback steps, and success measures.",
         ]))
-    requirements = [turn.text for turn in history if turn.sender == "user"]
-    if requirements:
-        sections.append(("Conversation requests and refinements", requirements))
     return sections
 
 
@@ -132,19 +144,32 @@ def guide_turn(idea, request):
         "they conflict with earlier preferences. Do not invent commitments or undisclosed facts.",
     ]
     if not request.finish:
+        questions_asked = sum(turn.sender == "ai" and turn.text.rstrip().endswith("?") for turn in request.history)
+        can_clarify = questions_asked < MAX_CLARIFICATIONS
         instructions.append(
-            "Propose a concise, idea-specific plan and ask one or two relevant questions about unresolved "
-            "choices such as scope, technology, resources, or rollout. On later turns, incorporate the user's "
-            "customizations and summarize what changed. Avoid asking again about resolved choices."
+            "Put the current implementation plan in reply, including the user's customizations. "
+            "Keep reply free of questions. " + (
+                "Use question for at most one focused clarification about an unresolved choice. "
+                "Leave question empty if enough information is available."
+                if can_clarify else
+                "Leave question empty. Proceed with stated assumptions and tell the user they can finish or refine the plan."
+            )
         )
-        result = run_guide_model(instructions, payload, GuideReply)
-        return {"title": idea["title"], "question": payload["latest_message"], "reply": result.reply}
+        result = run_guide_model(instructions, payload, GuidePlanningReply)
+        reply = _without_questions(result.reply) or "The guide can proceed with the current requirements."
+        if can_clarify and result.question.strip():
+            question = result.question.strip().split("?", 1)[0].split("\n", 1)[0].strip()
+            if question:
+                reply = f"{reply}\n\n{question}?"
+        return {"title": idea["title"], "question": payload["latest_message"], "reply": reply}
     instructions.append(
         "Write the final implementation guide in plain text sections. Cover objectives and scope, "
         "prerequisites, implementation phases, testing and acceptance criteria, rollout and rollback, "
         "risks and mitigations, and success measures. Preserve the user's customizations and clearly "
         "label assumptions or open decisions. Put the entire guide in reply. Start every section "
-        "heading with '## ' and put each step on its own line. Use no other Markdown formatting."
+        "heading with '## ' and put each step on its own line. Use no other Markdown formatting. "
+        "Incorporate decisions into the guide itself. Do not include chat history, quoted conversation, "
+        "speaker labels, or the questions asked during planning."
     )
     source = "ai"
     try:

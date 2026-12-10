@@ -147,7 +147,7 @@ function CopilotConversation({ ideaId, initialTitle }) {
           <article className="copilot-message ai copilot-guide-download">
             <strong>Your implementation guide is ready</strong>
             {guideDownload.source === "conversation" && (
-              <p>The AI couldn’t rewrite the final draft. This document includes the latest plan and your requests from this chat.</p>
+              <p>The AI couldn’t rewrite the final draft. This document uses the latest plan.</p>
             )}
             <button type="button" className="primary-button" onClick={downloadGuide}>
               <Download size={16} aria-hidden="true" /> Download Word document

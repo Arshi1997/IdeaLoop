@@ -15,7 +15,7 @@ class ImplementationGuideExportTests(unittest.TestCase):
             user_id="USER-001", email="user@example.com", message="Finish", finish=True,
             history=[
                 guide.GuideMessage(sender="user", text="Use a 45-day rollout."),
-                guide.GuideMessage(sender="ai", text="Pilot at one site, then expand."),
+                guide.GuideMessage(sender="ai", text="Pilot at one site, then expand. Which site should we use?"),
             ],
         )
 
@@ -40,4 +40,16 @@ class ImplementationGuideExportTests(unittest.TestCase):
         text = self.read_document(result)
         self.assertIn("QA & Booking", text)
         self.assertIn("Pilot at one site, then expand.", text)
-        self.assertIn("Use a 45-day rollout.", text)
+        self.assertNotIn("Use a 45-day rollout.", text)
+        self.assertNotIn("Which site should we use?", text)
+
+    @patch.object(guide, "run_guide_model", return_value=guide.GuidePlanningReply(
+        reply="Pilot at one site. Any other requirements?", question="Which site? Who owns it?",
+    ))
+    def test_only_three_clarifying_questions_are_shown(self, _run_model):
+        self.request.finish = False
+        self.request.history = []
+        for index in range(4):
+            reply = guide.guide_turn(self.idea, self.request)["reply"]
+            self.assertEqual(reply.count("?"), 1 if index < 3 else 0)
+            self.request.history.append(guide.GuideMessage(sender="ai", text=reply))
