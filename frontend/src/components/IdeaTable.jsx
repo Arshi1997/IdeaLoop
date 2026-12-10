@@ -1,19 +1,62 @@
-import { useState } from "react";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Filter } from "lucide-react";
 
-import toast from "./toast";
-import { useIdeas } from "../context/IdeaContext";
-import { formatApiError } from "../api/idealoopApi";
-import DeleteConfirmation from "./DeleteConfirmation";
+const columns = [
+  ["id", "Idea ID"],
+  ["title", "Idea Title"],
+  ["author", "Submitted By"],
+  ["version", "Version"],
+  ["score", "AI Score"],
+  ["adminScore", "Admin Score"],
+  ["status", "Status"],
+  ["progress", "Progress"],
+];
 
-function IdeaTable({ ideas, showUser = false, onView }) {
+function IdeaTable({
+  ideas,
+  showUser = false,
+  onView,
+  renderProgress,
+  renderActions,
+  onVisibleCountChange,
+}) {
   const navigate = useNavigate();
-  const { deleteIdea, canDeleteIdea, canEditIdea } = useIdeas();
-  const [selectedIdea, setSelectedIdea] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [activeFilter, setActiveFilter] = useState(null);
+  const [filters, setFilters] = useState({});
+  const visibleColumns = useMemo(
+    () => [
+      ...columns.filter(([key]) => showUser || key !== "author"),
+      ...(renderActions ? [["actions", "Actions"]] : []),
+    ],
+    [renderActions, showUser],
+  );
 
   const role = sessionStorage.getItem("role")?.toLowerCase() || "user";
+  const filteredIdeas = useMemo(
+    () => ideas.filter((idea) => visibleColumns.every(([key]) => {
+      const query = (filters[key] || "").trim().toLowerCase();
+      if (!query || key === "actions") return true;
+
+      const value = {
+        id: idea.id,
+        title: idea.title,
+        author: idea.submittedBy || idea.submitter,
+        version: `V${idea.current_version ?? idea.version ?? 1}`,
+        score: idea.score ?? idea.ai_overall ?? "Pending",
+        adminScore: idea.adminScore ?? "Pending",
+        status: idea.status,
+        progress: idea.progress_stage || "Stage not set",
+      }[key];
+
+      return String(value ?? "").toLowerCase().includes(query);
+    })),
+    [filters, ideas, visibleColumns],
+  );
+
+  useEffect(() => {
+    onVisibleCountChange?.(filteredIdeas.length);
+  }, [filteredIdeas.length, onVisibleCountChange]);
 
   const handleView = (idea) => {
     if (onView) {
@@ -27,69 +70,79 @@ function IdeaTable({ ideas, showUser = false, onView }) {
     navigate(`/${role}/ideas/${encodeURIComponent(idea.id)}`);
   };
 
-  const confirmDelete = async () => {
-    if (!selectedIdea || deleting) {
-      return;
-    }
-    setDeleting(true);
-    try {
-      const deleted = await deleteIdea(selectedIdea.id);
-      if (deleted) {
-        toast.success("Idea deleted successfully!");
-      } else {
-        toast.error("Unable to delete this idea.");
-      }
-    } catch (err) {
-      toast.error(formatApiError(err, "Unable to delete this idea."));
-    } finally {
-      setDeleting(false);
-      setSelectedIdea(null);
-    }
-  };
-
   return (
     <>
       <div className="table-wrapper">
         <table className="idea-table">
           <thead>
             <tr>
-              <th>Idea ID</th>
-              <th>Idea Title</th>
-              {showUser && <th>Submitted By</th>}
-              <th>Version</th>
-              <th>AI Score</th>
-              <th>Effective Score</th>
-              <th>Status</th>
-              <th>Progress</th>
-              <th>Actions</th>
+              {visibleColumns.map(([key, label]) => (
+                <th key={key} scope="col">
+                  <div className="idea-table-heading">
+                    <span>{label}</span>
+                    {key !== "actions" && (
+                      <button
+                        type="button"
+                        className={`table-filter-button${filters[key] ? " is-active" : ""}`}
+                        aria-label={`Filter by ${label}`}
+                        title={`Filter by ${label}`}
+                        aria-expanded={activeFilter === key}
+                        onClick={() => setActiveFilter(activeFilter === key ? null : key)}
+                      >
+                        <Filter size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {activeFilter === key && key !== "actions" && (
+                    <input
+                      className="table-column-filter"
+                      type="search"
+                      aria-label={`Filter ${label}`}
+                      placeholder={`Filter ${label.toLowerCase()}...`}
+                      value={filters[key] || ""}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={(event) => setFilters((previous) => ({
+                        ...previous,
+                        [key]: event.target.value,
+                      }))}
+                    />
+                  )}
+                </th>
+              ))}
             </tr>
           </thead>
 
           <tbody>
-            {ideas.length === 0 && (
+            {filteredIdeas.length === 0 && (
               <tr>
-                <td colSpan={showUser ? 9 : 8} className="empty-state">
-                  No ideas found.
+                <td colSpan={visibleColumns.length} className="empty-state">
+                  {ideas.length ? "No ideas match these column filters." : "No ideas found."}
                 </td>
               </tr>
             )}
 
-            {ideas.map((idea) => {
-              const effective = idea.effectiveScore ?? idea.overall ?? null;
+            {filteredIdeas.map((idea) => {
               const aiScore = idea.score ?? idea.ai_overall ?? null;
 
               return (
-                <tr key={idea.id}>
+                <tr
+                  key={idea.id}
+                  className="idea-row-clickable"
+                  tabIndex={0}
+                  onClick={() => handleView(idea)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      handleView(idea);
+                    }
+                  }}
+                >
                   <td>{idea.id}</td>
                   <td className="idea-title">{idea.title}</td>
                   {showUser && <td>{idea.submittedBy || idea.submitter || "—"}</td>}
                   <td>V{idea.current_version ?? idea.version ?? 1}</td>
                   <td>{aiScore !== null ? `${aiScore} / 5` : "Pending"}</td>
-                  <td>
-                    {effective !== null
-                      ? `${effective} / 5${idea.has_override ? " *" : ""}`
-                      : "Pending"}
-                  </td>
+                  <td>{idea.adminScore != null ? `${idea.adminScore} / 5` : "Pending"}</td>
                   <td>
                     <span
                       className={`status-badge ${(idea.status || "submitted")
@@ -100,44 +153,15 @@ function IdeaTable({ ideas, showUser = false, onView }) {
                     </span>
                   </td>
                   <td>
-                    <div className="table-progress">
-                      <div
-                        className="progress-fill"
-                        style={{ width: `${idea.progress ?? 0}%` }}
-                      />
-                    </div>
-                    <small>{idea.progress ?? 0}%</small>
+                    {renderProgress?.(idea) ?? (
+                      <span>{idea.progress_stage || "Stage not set"}</span>
+                    )}
                   </td>
-                  <td>
-                    <div className="table-actions">
-                      {canEditIdea(idea) && (
-                        <button type="button" className="secondary-button" onClick={() => navigate(`/user/new-idea?draftId=${encodeURIComponent(idea.id)}`)} title="Edit Draft" aria-label={`Edit ${idea.title}`}>
-                          <Pencil size={16} /> Edit
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => handleView(idea)}
-                        title="View Idea"
-                      >
-                        <Eye size={16} />
-                        {idea.isDraft ? "View Draft" : "View"}
-                      </button>
-
-                      {canDeleteIdea(idea) && (
-                        <button
-                          type="button"
-                          className="delete-icon-button"
-                          title="Delete Idea"
-                          aria-label={`Delete ${idea.title}`}
-                          onClick={() => setSelectedIdea(idea)}
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  {renderActions && (
+                    <td onClick={(event) => event.stopPropagation()}>
+                      {renderActions(idea)}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -145,13 +169,6 @@ function IdeaTable({ ideas, showUser = false, onView }) {
         </table>
       </div>
 
-      {selectedIdea && (
-        <DeleteConfirmation
-          idea={selectedIdea}
-          onConfirm={confirmDelete}
-          onCancel={() => !deleting && setSelectedIdea(null)}
-        />
-      )}
     </>
   );
 }

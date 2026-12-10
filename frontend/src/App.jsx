@@ -4,15 +4,14 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/common/Login";
 import IdeaDetails from "./pages/common/IdeaDetails";
 import CollaborationsPage from "./pages/common/CollaborationsPage";
-import ProgressPage from "./pages/common/ProgressPage";
 import BusinessImpactPage from "./pages/common/BusinessImpactPage";
 import NotificationsPage from "./pages/common/NotificationsPage";
-import AuditTrailPage from "./pages/common/AuditTrailPage";
 import ChatbotPage from "./pages/common/ChatbotPage";
 import Leaderboard from "./pages/common/Leaderboard";
 import OrganizationSettings from "./pages/admin/OrganizationSettings";
 
 // Custom Toast
+import RequestActivity from "./components/RequestActivity";
 import { Toaster } from "./components/toast";
 
 // Layout
@@ -37,6 +36,7 @@ function App() {
   return (
     <IdeaProvider>
       <Toaster />
+      <RequestActivity />
 
       <Routes>
         {/* Login */}
@@ -64,18 +64,14 @@ function App() {
           />
           <Route
             path="rejected"
-            element={<Navigate to="/user/needs-revision" replace />}
+            element={<MyIdeas title="Rejected Ideas" fixedStatus="Rejected" />}
           />
           <Route
-            path="on-hold"
-            element={<MyIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
-          />
-          <Route
-            path="future-scope"
-            element={<Navigate to="/user/on-hold" replace />}
+            path="resubmitted"
+            element={<MyIdeas title="Re-submitted Ideas" fixedStatus="Re-submitted" />}
           />
           <Route path="collaborations" element={<CollaborationsPage />} />
-          <Route path="progress" element={<ProgressPage />} />
+          <Route path="progress" element={<Navigate to="/user/my-ideas" replace />} />
           <Route path="chatbot" element={<ChatbotPage />} />
           <Route path="leaderboard" element={<Leaderboard role="User" />} />
           <Route path="notifications" element={<NotificationsPage />} />
@@ -92,7 +88,7 @@ function App() {
             element={
               <AllIdeas
                 title="Pending Reviews"
-                fixedStatus={["Submitted", "Under Review"]}
+                fixedStatus={["Submitted", "Re-submitted", "Under Review"]}
               />
             }
           />
@@ -111,23 +107,19 @@ function App() {
           />
           <Route
             path="rejected"
-            element={<Navigate to="/admin/needs-revision" replace />}
+            element={<Navigate to="/admin/all-ideas?status=Rejected" replace />}
           />
           <Route
-            path="on-hold"
-            element={<AllIdeas title="On Hold (Parked)" fixedStatus="Parked" />}
+            path="resubmitted"
+            element={<Navigate to="/admin/all-ideas?status=Re-submitted" replace />}
           />
-          <Route
-            path="future-scope"
-            element={<Navigate to="/admin/on-hold" replace />}
-          />
+          <Route path="progress" element={<Navigate to="/admin/all-ideas" replace />} />
           <Route path="collaborations" element={<CollaborationsPage />} />
-          <Route path="progress" element={<ProgressPage />} />
           <Route path="business-impact" element={<BusinessImpactPage />} />
-          <Route path="users" element={<OrganizationSettings />} />
+          <Route path="users" element={<OrganizationSettings view="users" />} />
+          <Route path="projects" element={<OrganizationSettings view="projects" />} />
           <Route path="leaderboard" element={<Leaderboard role="Admin" />} />
           <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="audit" element={<AuditTrailPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

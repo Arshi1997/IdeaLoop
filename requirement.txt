@@ -30,6 +30,7 @@ fastapi==0.143.0
 fastar==0.12.0
 fastmcp-slim==4.1.0
 fastmcp==4.1.0
+google-genai
 googleapis-common-protos==1.75.5
 greenlet==3.5.6
 griffelib==2.3.2

@@ -1,120 +1,113 @@
-import { useEffect, useState } from "react";
-import { Bot, Send } from "lucide-react";
+﻿import { useEffect, useRef, useState } from "react";
+import { Bot, Send, Sparkles } from "lucide-react";
+import { formatApiError, sendChatMessage } from "../../api/idealoopApi";
+import "./ChatbotPage.css";
 
-import {
-  fetchPlaybooks,
-  formatApiError,
-  sendChatMessage,
-} from "../../api/idealoopApi";
-
-function ChatbotPage() {
-  const [messages, setMessages] = useState([
-    {
-      sender: "ai",
-      text: "Hi! I'm the IdeaLoop AI copilot. Ask me to list ideas, check overlaps, evaluate an idea, or explain how our playbooks work.",
-    },
-  ]);
+export default function ChatbotPage() {
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [playbooks, setPlaybooks] = useState([]);
+  const [error, setError] = useState("");
+  const historyRef = useRef(null);
+  const uiRole = sessionStorage.getItem("role") || "User";
+  const prompts = uiRole === "Admin"
+    ? [
+        "Which submitted ideas need my approval?",
+        "What risks should I review before accepting an idea?",
+        "Help me compare AI score and final admin score.",
+      ]
+    : [
+        "Which ideas are under review?",
+        "How does idea scoring work?",
+        "How can I check for overlapping ideas?",
+      ];
+  const [suggestedReplies, setSuggestedReplies] = useState([]);
+
+  function cleanReply(text) {
+    return String(text || "")
+      .replace(/[*_~`]+/g, "")
+      .replace(/^#{1,6}\s*/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
 
   useEffect(() => {
-    fetchPlaybooks()
-      .then((res) => setPlaybooks(Array.isArray(res) ? res : []))
-      .catch(() => {});
-  }, []);
+    const history = historyRef.current;
+    if (history) history.scrollTop = history.scrollHeight;
+  }, [messages, sending, error]);
 
-  const sendPrompt = async (promptText) => {
-    const trimmed = promptText.trim();
-    if (!trimmed || sending) {
-      return;
-    }
-    setMessages((prev) => [...prev, { sender: "user", text: trimmed }]);
+  async function sendPrompt(promptText) {
+    const text = promptText.trim();
+    if (!text || sending) return;
+    setMessages((previous) => [...previous, { sender: "user", text }]);
     setInput("");
     setSending(true);
+    setError("");
     try {
-      const res = await sendChatMessage(trimmed);
-      setMessages((prev) => [
-        ...prev,
-        { sender: "ai", text: res.reply || "No reply returned." },
-      ]);
+      const result = await sendChatMessage(text);
+      const reply = cleanReply(result.reply || "No reply returned.");
+      setMessages((previous) => [...previous, { sender: "ai", text: reply }]);
+      setSuggestedReplies(uiRole === "Admin"
+        ? ["Approve a low-risk idea", "Request revision", "Explain the rejected ideas"]
+        : ["Show my submitted ideas", "Explain the latest score", "Find similar ideas"]);
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: "ai",
-          text: `Error: ${formatApiError(err, "Unable to reach AI copilot.")}`,
-        },
-      ]);
+      setError(formatApiError(err, "Unable to reach IdeaLoop AI."));
+      setInput((previous) => previous || text);
     } finally {
       setSending(false);
     }
-  };
+  }
 
   return (
-    <div>
-      <div className="page-header">
+    <section className="copilot-page" aria-labelledby="copilot-title">
+      <header className="copilot-header">
+        <span className="copilot-icon"><Bot size={25} aria-hidden="true" /></span>
         <div>
-          <h1>IdeaLoop AI Copilot</h1>
-          <p>Chat with the Agno playbook agent connected to the IdeaLoop database.</p>
+          <h1 id="copilot-title">IdeaLoop Copilot</h1>
+          <p>Ask about submitted ideas, scores, or potential overlaps.</p>
         </div>
-      </div>
-
-      {playbooks.length > 0 && (
-        <div className="content-card" style={{ padding: "14px 18px" }}>
-          <strong style={{ fontSize: "13px" }}>Loaded Playbooks: </strong>
-          <span className="muted-text">
-            {playbooks.map((p) => p.name).join(" • ")}
-          </span>
-        </div>
-      )}
-
-      <section className="content-card">
-        <div className="chat-messages">
-          {messages.map((m, idx) => (
-            <div key={idx} className={`chat-bubble ${m.sender}`}>
-              <div className="chat-role">
-                {m.sender === "ai" ? (
-                  <>
-                    <Bot size={15} /> IdeaLoop AI
-                  </>
-                ) : (
-                  "You"
-                )}
-              </div>
-              <pre className="chat-text">{m.text}</pre>
+      </header>
+      <div className="copilot-history" role="log" aria-label="Conversation" ref={historyRef}>
+        {!messages.length && (
+          <div className="copilot-start">
+            <h2>What would you like to explore?</h2>
+            <div className="copilot-prompts">
+              {prompts.map((prompt) => (
+                <button type="button" key={prompt} onClick={() => sendPrompt(prompt)}>
+                  <Sparkles size={16} aria-hidden="true" /> {prompt}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-
-        <form
-          className="table-toolbar"
-          style={{ marginTop: "16px", marginBottom: 0 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendPrompt(input);
-          }}
-        >
-          <div className="search-field">
-            <input
-              aria-label="Message IdeaLoop AI"
-              placeholder="Ask about ideas, scores, overlaps, or playbooks..."
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-            />
           </div>
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={sending || !input.trim()}
-          >
-            <Send size={15} />
-            {sending ? "Thinking..." : "Send"}
-          </button>
-        </form>
-      </section>
-    </div>
+        )}
+        {messages.map(({ sender, text }, index) => (
+          <article className={`copilot-message ${sender}`} key={index}>
+            <strong>{sender === "ai" ? "IdeaLoop AI" : "You"}</strong>
+            <p>{text}</p>
+          </article>
+        ))}
+        {!sending && suggestedReplies.length > 0 && (
+          <div className="copilot-prompts" aria-label="Suggested replies">
+            {suggestedReplies.map((reply) => (
+              <button type="button" key={reply} onClick={() => sendPrompt(reply)}>
+                <Sparkles size={15} /> {reply}
+              </button>
+            ))}
+          </div>
+        )}
+        {sending && <p className="copilot-thinking" role="status">IdeaLoop AI is thinking…</p>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+      </div>
+      <form className="copilot-compose" onSubmit={(event) => {
+        event.preventDefault();
+        sendPrompt(input);
+      }}>
+        <input aria-label="Message IdeaLoop AI" placeholder="Ask IdeaLoop AI…" value={input}
+          onChange={(event) => setInput(event.target.value)} />
+        <button type="submit" className="primary-button" disabled={sending || !input.trim()}>
+          <Send size={16} aria-hidden="true" /> Send
+        </button>
+      </form>
+    </section>
   );
 }
-
-export default ChatbotPage;

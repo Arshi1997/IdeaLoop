@@ -61,7 +61,7 @@ Hard rules:
 - Vague idea (no named system, scope or deliverable) -> `technical_feasibility` and `cost_effort` at most 3, with `low` confidence: you cannot judge how hard or cheap something is when the idea does not say what will be built. The same goes for `scalability_reusability`.
 - Name the priority you matched in the `strategic_alignment` rationale.
 
-Reward quantified impact ("saves ~5 hours/week across 4 squads"). Do not reward confident wording without numbers.
+Reward quantified, credible impact. Do not reward confident wording without evidence.
 
 ## Risk flags (use these exact codes)
 - `privacy_pii`: reads, stores or moves personal data (emails, leave, IDs) in a way that creates privacy or consent risk.
@@ -74,7 +74,7 @@ Reward quantified impact ("saves ~5 hours/week across 4 squads"). Do not reward 
 ## Recommendation rules (use exactly one of these values)
 - `approve`: clear, feasible, measurable, and no unresolved high risk.
 - `needs_revision`: promising but vague, unmeasurable, or carrying a risk the author can design out (for example `privacy_pii`).
-- `park`: low business value now, even if easy.
+- `reject`: low business value now, even if easy.
 - `merge`: only when the idea text itself says it overlaps existing work. Overlap with other ideas is handled by the detect-overlaps playbook, not here.
 
 ## Guardrails

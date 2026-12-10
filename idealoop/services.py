@@ -1,19 +1,22 @@
 """Business logic. The AI recommends through playbooks; this module enforces the rules.
 
-- Status changes follow a fixed state machine, and decisions need a human reviewer or committee member.
+- Status changes follow a fixed state machine, and decisions need an admin.
 - Every change by a human or the AI is written to the audit trail.
-- Status changes post mock Slack/Teams notifications.
+- Status changes create workflow notifications and email updates.
 """
-from contextlib import contextmanager
+import os
+import re
 
 from . import similarity
-from .agent import run_copilot, run_playbook
+from .agent import PLAYBOOKS, run_copilot, run_playbook
 from sqlalchemy import func
 from .config import SIMILAR_TOP_K, WEIGHTS
-from .db import (AuditEvent, Comment, Evaluation, Idea, IdeaLink, IdeaVersion, ImpactMetric, MergeProposal, Milestone,
-                 Notification, ScoreOverride, SessionLocal, StatusUpdate)
+from .db import (AuditEvent, Comment, Evaluation, Idea, IdeaLink, IdeaVersion, ImpactMetric, ImplementationProgress, MergeProposal, Milestone,
+                 Notification, ScoreOverride, StatusUpdate)
 from .schemas import CRITERIA, LINK_RELATIONS
-from .tools import all_ideas, idea_dict
+from .tools import idea_dict
+from .mail import build_branded_email_html, send_email
+from .repositories import session_scope as session
 
 
 class WorkflowError(ValueError):
@@ -28,6 +31,24 @@ FALLBACK_DUPLICATE_SIMILARITY = 0.2
 # Which detect-overlaps relations mean "this idea already exists" (warn + offer Join).
 # Other LINK_RELATIONS (complementary) are returned as "related": shown as context, never blocking.
 DUPLICATE_RELATIONS = {"duplicate", "subset"}
+FORM_FIELD_LIMITS = {
+    "title": 120,
+    "department": 30,
+    "category": 40,
+    "problem": 1200,
+    "solution": 1200,
+    "impact": 1000,
+    "techStack": 200,
+    "cost": 60,
+    "effort": 5,
+    "timeline": 5,
+    "futureScope": 1000,
+    "risks": 1000,
+}
+FORM_FIELD_OPTIONS = {
+    "department": ["QA", "Dev", "Development", "DevOps", "DBA", "PMO", "Finance", "HR", "Admin", "Other"],
+    "category": ["Automation", "Artificial Intelligence", "Process Improvement", "Cost Optimization", "Security", "Other"],
+}
 
 # Nothing is ever deleted. Ideas are archived (status "Archived") and can be restored; replaced AI
 # overlap links are kept with source "ai-superseded". Closed ideas are left out of duplicate checks.
@@ -35,17 +56,61 @@ CLOSED_STATUSES = {"Merged", "Archived"}
 ACTIVE_LINK_SOURCES = {"ai", "reviewer"}
 
 
-@contextmanager
-def session():
-    db = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
+def suggest_form_fields(fields: dict[str, str]) -> dict:
+    filled = {
+        key: fields.get(key, "").strip()[:limit]
+        for key, limit in FORM_FIELD_LIMITS.items()
+        if fields.get(key, "").strip()
+    }
+    missing = FORM_FIELD_LIMITS.keys() - filled.keys()
+    if not missing or not any(filled.get(key) for key in ("title", "problem", "solution")):
+        return {"suggestions": []}
+
+    result, _ = run_playbook("suggest-idea-fields", {
+        "filled": filled,
+        "missing": sorted(missing),
+        "options": FORM_FIELD_OPTIONS,
+        "limits": FORM_FIELD_LIMITS,
+    })
+    suggestions = {}
+    for entry in result.suggestions:
+        key, value = entry.field, entry.value.strip()
+        if key not in missing or not value or len(value) > FORM_FIELD_LIMITS[key]:
+            continue
+        if key in FORM_FIELD_OPTIONS and value not in FORM_FIELD_OPTIONS[key]:
+            continue
+        if key in {"effort", "timeline"} and (
+            not value.isascii() or not value.isdecimal() or int(value) < 1
+        ):
+            continue
+        if key == "cost" and not re.fullmatch(r"[0-9]+(?:[.][0-9]{1,2})?", value):
+            continue
+        suggestions.setdefault(key, value)
+    return {"suggestions": [{"field": key, "value": value} for key, value in suggestions.items()]}
+
+
+def list_playbooks() -> list[dict]:
+    return [
+        {
+            "name": playbook.name,
+            "description": playbook.description,
+            "allowed_tools": playbook.allowed_tools or [],
+            **(playbook.metadata or {}),
+        }
+        for playbook in PLAYBOOKS.get_all_skills()
+    ]
+
+
+def get_playbook(name: str) -> dict:
+    playbook = PLAYBOOKS.get_skill(name)
+    if not playbook:
+        raise LookupError(f"no playbook {name}")
+    return {
+        "name": playbook.name,
+        "metadata": playbook.metadata,
+        "allowed_tools": playbook.allowed_tools,
+        "instructions": playbook.instructions,
+    }
 
 
 def _get(db, idea_id: str) -> Idea:
@@ -60,10 +125,38 @@ def audit(db, idea_id, actor, action, **detail):
 
 
 def notify(db, idea_id, message):
-    """Mock Slack + Teams notification (stored, printed; no real integration)."""
-    for channel in ("slack", "teams"):
-        db.add(Notification(channel=channel, idea_id=idea_id, message=message))
+    """Store workflow notifications and send SMTP email updates where recipients are known."""
+    db.add(Notification(channel="workflow", idea_id=idea_id, message=message))
     print(f"[notify] {message}")
+    idea = db.get(Idea, idea_id)
+    recipients = set()
+    if idea:
+        recipients.update(
+            person.strip()
+            for person in [idea.submitter, idea.owner, *(idea.contributors or [])]
+            if person and "@" in person
+        )
+    admin_email = os.getenv("IDEALOOP_ADMIN_EMAIL", "").strip()
+    base_url = os.getenv("IDEALOOP_APP_URL", "http://localhost:5173").rstrip("/")
+    for recipient in recipients:
+        try:
+            role_path = "admin" if admin_email and recipient.casefold() == admin_email.casefold() else "user"
+            link = f"{base_url}/{role_path}/ideas/{idea_id}"
+            send_email(
+                recipient,
+                f"IdeaLoop update: {idea_id}",
+                f"{message}\n\nView the idea: {link}",
+                build_branded_email_html(
+                    "An update on your idea",
+                    message,
+                    base_url,
+                    "View idea",
+                    link,
+                    f"New workflow update for {idea_id}",
+                ),
+            )
+        except Exception as exc:
+            print(f"[mail] Could not email {recipient}: {exc}")
 
 
 def _require_role(role, allowed, what):
@@ -85,14 +178,26 @@ def next_id(db, prefix="IDEA") -> str:
     return f"{prefix}-{n:03d}"
 
 
-def similar_while_typing(db, text: str, k: int = SIMILAR_TOP_K) -> list[dict]:
+PENDING_COLLABORATION_STATUSES = {"Submitted", "Under Review", "Re-submitted"}
+
+
+def collaboration_candidates(db, submitter: str) -> list[dict]:
+    actor = submitter.strip().casefold()
+    return [
+        idea_dict(idea)
+        for idea in db.query(Idea).filter(Idea.status.in_(PENDING_COLLABORATION_STATUSES)).order_by(Idea.id)
+        if (idea.submitter or "").strip().casefold() != actor
+    ]
+
+
+def similar_while_typing(db, text: str, submitter: str, k: int = SIMILAR_TOP_K) -> list[dict]:
     """Stage 1 only (fast, no LLM): powers the '3 similar ideas exist' hint while the user types."""
     open_ideas = [i for i in all_ideas(db) if i["status"] not in CLOSED_STATUSES]
     hits = similarity.rank(text, open_ideas, k=k, min_score=0.15)
     return [{"id": h["id"], "title": h["title"], "status": h["status"], "similarity": h["similarity"]} for h in hits]
 
 
-def check_duplicates(db, data: dict) -> dict:
+def check_duplicates(db, data: dict, submitter: str, pool=None, *, for_collaboration=False) -> dict:
     """Duplicate check on a draft BEFORE it is saved: stage 1 similarity, then the detect-overlaps
     playbook. Writes nothing. Returns "matches" (duplicates: the idea already exists) and "related" (other overlaps)."""
     draft = {"id": "NEW", "title": data["title"], "department": data.get("department"),
@@ -104,6 +209,7 @@ def check_duplicates(db, data: dict) -> dict:
         return {"matches": [], "related": [], "candidates": [], "ai_available": True}
     try:
         report, ver = run_playbook("detect-overlaps", {
+            "purpose": "optional_collaboration" if for_collaboration else "duplicate_check",
             "idea": {k: draft[k] for k in ("id", "title", "department", "description", "expected_impact", "version")},
             "candidates": [{k: c[k] for k in ("id", "title", "department", "description", "expected_impact")}
                            for c in cands]})
@@ -114,12 +220,23 @@ def check_duplicates(db, data: dict) -> dict:
                     "relation": "similar",
                     "explanation": "Very similar wording (AI check unavailable; based on text similarity only)."}
                    for c in cands if c["similarity"] >= FALLBACK_DUPLICATE_SIMILARITY]
-        return {"matches": matches, "related": [], "ai_available": False,
+        related = [{"id": c["id"], "title": c["title"], "status": c["status"], "similarity": c["similarity"],
+                    "relation": "related_distinct", "explanation": "The titles suggest a related work area. Review both scopes before inviting."}
+                   for c in cands if for_collaboration and c["similarity"] < FALLBACK_DUPLICATE_SIMILARITY
+                   and similarity.title_overlap(draft["title"], c["title"])]
+        return {"matches": matches, "related": related, "ai_available": False,
                 "candidates": [{"id": c["id"], "title": c["title"], "similarity": c["similarity"]} for c in cands]}
     by_id = {c["id"]: c for c in cands}
     found = [{"id": p.id, "title": by_id[p.id]["title"], "status": by_id[p.id]["status"],
               "similarity": by_id[p.id]["similarity"], "relation": p.relation, "explanation": p.explanation}
-             for p in report.pairs if p.id in by_id and p.relation in LINK_RELATIONS]
+             for p in report.pairs if p.id in by_id and (p.relation in LINK_RELATIONS
+                   or (for_collaboration and p.relation == "related_distinct"))]
+    if for_collaboration:
+        classified = {pair.id: pair.relation for pair in report.pairs}
+        found.extend({"id": c["id"], "title": c["title"], "status": c["status"], "similarity": c["similarity"],
+                      "relation": "related_distinct", "explanation": "The titles suggest a related work area. Review both scopes before inviting."}
+                     for c in cands if c["id"] not in classified
+                     and similarity.title_overlap(draft["title"], c["title"]))
     return {"matches": [m for m in found if m["relation"] in DUPLICATE_RELATIONS],          # "already exists"
             "related": [m for m in found if m["relation"] not in DUPLICATE_RELATIONS],      # overlap, not a copy
             "playbook_version": ver,
@@ -131,17 +248,27 @@ def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: st
     """Submit flow:
     1. Duplicate check first (nothing saved yet). If existing ideas match, return them with
        status "possible_duplicate" so the UI can show "this idea already exists" and offer
-       Join existing idea (join_existing_idea) or Submit anyway (call again with confirm_new=True).
-    2. Otherwise save as v1 / Submitted, then link overlaps, then evaluate + suggest v2.
+       Invite the other submitter or Submit anyway (call again with confirm_new=True).
+    2. Otherwise save as v1 / Submitted, then evaluate.
     """
-    if run_ai and not confirm_new:
-        dup = check_duplicates(db, data)
-        if dup["matches"]:
-            n = len(dup["matches"])
-            return {"status": "possible_duplicate", "idea": None, "matches": dup["matches"],
-                    "related": dup["related"],   # show separately as "Related ideas", no Join button
-                    "message": (f"{n} existing idea{'s' if n > 1 else ''} look{'' if n > 1 else 's'} like yours. "
-                                "Join an existing idea, or submit yours anyway if it is different.")}
+    approved_matches = []
+    if run_ai:
+        author = submitter.strip().casefold()
+        ideas = db.query(Idea).order_by(Idea.id).all()
+        own = [idea_dict(idea) for idea in ideas if (idea.submitter or "").strip().casefold() == author]
+        own_matches = check_duplicates(db, data, submitter, own)["matches"]
+        if own_matches:
+            return {"status": "own_duplicate", "idea": None, "matches": own_matches,
+                    "message": "A similar idea already exists under your account. View it or revise your submission."}
+        approved = [idea_dict(idea) for idea in ideas if idea.status in {"Approved", "In Progress", "Delivered"}
+                    and (idea.submitter or "").strip().casefold() != author]
+        approved_matches = check_duplicates(db, data, submitter, approved)["matches"]
+        if not approved_matches and not confirm_new:
+            pending = check_duplicates(db, data, submitter, for_collaboration=True)
+            matches = pending["matches"] + pending["related"]
+            if matches:
+                return {"status": "possible_duplicate", "idea": None, "matches": matches, "related": [],
+                        "message": "Similar pending ideas were found. Invite their authors or submit your own idea."}
 
     idea = Idea(id=idea_id or next_id(db), title=data["title"], department=data.get("department"),
                 description=data["description"], expected_impact=data.get("expected_impact"),
@@ -152,7 +279,11 @@ def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: st
     ensure_v1(db, idea, submitter)
     audit(db, idea.id, submitter, "submitted", duplicate_warning_overridden=confirm_new)
     notify(db, idea.id, f"New idea {idea.id} '{idea.title}' submitted by {submitter}.")
-    out = {"status": "submitted", "idea": idea_dict(idea)}
+    if approved_matches:
+        audit(db, idea.id, submitter, "approved_idea_match", matches=approved_matches)
+        db.add(Notification(channel="Admin", idea_id=idea.id,
+                            message=f"{idea.id} matches approved ideas: " + ", ".join(match["id"] for match in approved_matches)))
+    out = {"status": "submitted", "idea": idea_dict(idea), "approved_matches": approved_matches}
     if run_ai:
         db.commit()   # the idea is saved for good here, whatever happens to the AI calls below
         out.update(_run_ai_analysis(db, idea.id, trigger="submitted"))
@@ -160,10 +291,9 @@ def submit_idea(db, data: dict, submitter: str, run_ai: bool = True, idea_id: st
 
 
 def _run_ai_analysis(db, idea_id: str, trigger: str) -> dict:
-    """Overlap check, then evaluation + suggested v2. If the AI fails, its half-written results are
+    """Evaluate a submitted idea. If the AI fails, its half-written results are
     rolled back, the failure is audited, and the idea stays saved with ai_status "pending"."""
     try:
-        overlaps = detect_and_save(db, idea_id, actor="ai")
         ev = evaluate_and_save(db, idea_id, trigger=trigger, actor="ai")
         db.commit()
     except Exception as e:
@@ -173,15 +303,13 @@ def _run_ai_analysis(db, idea_id: str, trigger: str) -> dict:
                             "It will need a retry.")
         return {"ai_status": "pending", "ai_error": str(e)[:300],
                 "overlaps": None, "evaluation": None, "proposal": None}
-    p = _open_proposal(db, idea_id)
-    return {"ai_status": "done", "overlaps": overlaps, "evaluation": evaluation_view(ev),
-            "proposal": _version_dict(p) if p else None}   # proposal = the AI's suggested v2, if any
+    return {"ai_status": "done", "overlaps": None, "evaluation": evaluation_view(ev)}
 
 
 def analyse_idea(db, idea_id: str) -> dict:
     """POST /ideas/{id}/analyse - run (or retry) the AI analysis, e.g. after it failed on submit."""
     idea = _get(db, idea_id)
-    if idea.status in ("Merged", "Delivered"):
+    if idea.status in ("Merged", "Collabed", "Delivered", "Rejected"):
         raise WorkflowError(f"{idea_id} is {idea.status}; there is nothing to analyse.")
     result = _run_ai_analysis(db, idea_id, trigger="retry")
     return {"idea": idea_dict(_get(db, idea_id)), **result}
@@ -189,21 +317,22 @@ def analyse_idea(db, idea_id: str) -> dict:
 
 def ideas_pending_ai(db) -> list[dict]:
     """Ideas that were saved but never got an AI evaluation (e.g. the AI was down at submit time)."""
-    evaluated = {r[0] for r in db.query(Evaluation.idea_id).distinct()}
+    evaluated = set(db.query(Evaluation.idea_id, Evaluation.idea_version).distinct())
     return [{"id": i.id, "title": i.title, "status": i.status}
             for i in db.query(Idea).order_by(Idea.id)
-            if i.id not in evaluated and i.status not in ("Merged", "Delivered")]
+            if (i.id, i.current_version or 1) not in evaluated and i.status not in ("Merged", "Collabed", "Delivered", "Rejected")]
 
 
 def join_existing_idea(db, idea_id: str, user: str, note: str = "") -> dict:
     """The user found their idea already exists: add them as a contributor instead of creating a duplicate.
     An optional note (what they would add) is posted as a comment on the existing idea."""
     idea = _get(db, idea_id)
-    if idea.status == "Merged" and idea.parent_id:
-        idea = _get(db, idea.parent_id)          # merged ideas live on in their initiative
-    if idea.status == "Delivered":
-        raise WorkflowError(f"{idea.id} is already delivered; submit a new idea that builds on it instead.")
-    if user not in (idea.contributors or []):
+    if idea.status not in PENDING_COLLABORATION_STATUSES:
+        raise WorkflowError(f"{idea.id} is no longer pending and is closed to new collaborators.")
+    actor = user.strip().casefold()
+    if actor == (idea.submitter or "").strip().casefold():
+        raise WorkflowError("You already own this idea.")
+    if not any(actor == contributor.strip().casefold() for contributor in idea.contributors or []):
         idea.contributors = [*(idea.contributors or []), user]   # reassign so the JSON column is saved
         audit(db, idea.id, user, "contributor_joined", via="duplicate_check")
         notify(db, idea.id, f"{user} joined {idea.id} '{idea.title}' as a contributor.")
@@ -228,32 +357,30 @@ def weighted_overall(scores: dict) -> float:
     return round(raw, 2)
 
 
-def latest_evaluation(db, idea_id) -> Evaluation | None:
-    return db.query(Evaluation).filter_by(idea_id=idea_id).order_by(Evaluation.version.desc()).first()
+def latest_evaluation(db, idea_id, idea_version=None) -> Evaluation | None:
+    query = db.query(Evaluation).filter_by(idea_id=idea_id)
+    if idea_version is not None:
+        query = query.filter_by(idea_version=idea_version)
+    return query.order_by(Evaluation.version.desc()).first()
 
 
 def evaluate_and_save(db, idea_id: str, trigger: str, actor: str) -> Evaluation:
-    """evaluate-idea playbook, then improve-idea on its result; stored as a new evaluation version.
-    The evaluation is tied to the idea version it scored, and improve-idea's suggested_revision
-    is saved as a *proposed* idea version (see propose_version)."""
+    """Evaluate the current idea version and store its scores."""
     idea = _get(db, idea_id)
     payload = _payload(idea)
     ev, ver = run_playbook("evaluate-idea", {"idea": payload})
-    sug, sug_ver = run_playbook("improve-idea", {"idea": payload, "evaluation": ev.model_dump()})
     scores = ev.scores.model_dump()
     prev = latest_evaluation(db, idea_id)
     row = Evaluation(idea_id=idea_id, version=(prev.version + 1 if prev else 1), trigger=trigger,
                      idea_version=idea.current_version or 1,
                      idea_snapshot=payload, scores=scores, effective_scores=scores,
                      overall=weighted_overall(scores), recommendation=ev.recommendation,
-                     risk_flags=list(ev.risk_flags), suggestions=sug.model_dump(), playbook_version=ver)
+                     risk_flags=list(ev.risk_flags), suggestions={}, playbook_version=ver)
     db.add(row)
     db.flush()
     audit(db, idea_id, actor, "ai_evaluated", version=row.version, idea_version=row.idea_version,
-          overall=row.overall, recommendation=row.recommendation, playbooks=["evaluate-idea", "improve-idea"],
-          playbook_versions={"evaluate-idea": ver, "improve-idea": sug_ver})
-    if idea.status in EDITABLE_STATUSES:
-        propose_version(db, idea, sug, sug_ver, actor)
+          overall=row.overall, recommendation=row.recommendation, playbooks=["evaluate-idea"],
+          playbook_versions={"evaluate-idea": ver})
     return row
 
 
@@ -277,7 +404,7 @@ def refine_idea(db, idea_id: str, revision: dict, author: str) -> dict:
     if v is None:
         raise WorkflowError("Nothing changed in this revision.")
     if idea.status == "Needs Revision":
-        _move(db, idea, "Submitted", author, "resubmitted after revision")
+        _move(db, idea, "Re-submitted", author, "resubmitted after revision")
     after = evaluate_and_save(db, idea_id, trigger="refined", actor="ai")
     return {"version": _version_dict(v), "before": before.overall if before else None, "after": after.overall,
             "delta": round(after.overall - before.overall, 2) if before else None,
@@ -285,7 +412,7 @@ def refine_idea(db, idea_id: str, revision: dict, author: str) -> dict:
 
 
 def override_score(db, idea_id: str, criterion: str, new_score: int, reason: str, reviewer: str, role: str) -> dict:
-    _require_role(role, {"reviewer", "committee"}, "override an AI score")
+    _require_role(role, {"committee"}, "override an AI score")
     if criterion not in CRITERIA or not 1 <= new_score <= 5:
         raise WorkflowError(f"criterion must be one of {CRITERIA} and score 1-5")
     if not reason.strip():
@@ -329,11 +456,12 @@ def detect_and_save(db, idea_id: str, actor: str) -> dict:
     linked = [p.id for p in pairs if p.relation in LINK_RELATIONS]
     proposal_out = None
     if report.merge_proposal and linked:
-        children = {idea_id, *[c for c in report.merge_proposal.child_ids if c in cand_ids]}
+        children = {idea_id, *[c for c in report.merge_proposal.child_ids if c in linked]}
         # One open proposal per cluster: fold any open proposal that shares an idea into this one,
         # so ideas checked at different times (001+002, later 003) end up in a single merge.
+        eligible_ids = {idea_id, *(i["id"] for i in pool)}
         overlapping = [m for m in db.query(MergeProposal).filter_by(status="proposed").order_by(MergeProposal.id)
-                       if children & set(m.child_ids)]
+                       if children & set(m.child_ids) and set(m.child_ids) <= eligible_ids]
         for m in overlapping:
             children |= set(m.child_ids)
         mp = overlapping[0] if overlapping else MergeProposal()
@@ -356,20 +484,20 @@ def detect_and_save(db, idea_id: str, actor: str) -> dict:
 
 
 def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, run_ai: bool = True) -> dict:
-    _require_role(role, {"reviewer", "committee"}, "accept or reject a merge")
+    _require_role(role, {"committee"}, "accept or reject a merge")
     mp = db.get(MergeProposal, proposal_id)
     if not mp or mp.status != "proposed":
         raise WorkflowError("No open merge proposal with that id.")
-    mp.decided_by = reviewer
+
     if not accept:
         mp.status = "rejected"
         for c in mp.child_ids:
             audit(db, c, reviewer, "merge_rejected", proposal_id=mp.id)
         return {"proposal_id": mp.id, "status": "rejected"}
     children = [_get(db, c) for c in mp.child_ids]
-    closed = [c.id for c in children if c.status not in MERGEABLE]
+    closed = [c.id for c in children if c.status not in PENDING_COLLABORATION_STATUSES]
     if closed:
-        raise WorkflowError(f"Cannot merge ideas that are already decided or merged: {closed}")
+        raise WorkflowError(f"Cannot merge ideas that are outside the pending review queue: {closed}")
     contributors = sorted({p for c in children for p in (c.contributors or [])})
     parent = Idea(id=next_id(db, "INIT"), title=mp.parent_title, description=mp.parent_summary,
                   department=", ".join(sorted({c.department for c in children if c.department})),
@@ -380,7 +508,7 @@ def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, r
     for c in children:
         c.parent_id = parent.id
         _move(db, c, "Merged", reviewer, f"merged into {parent.id}")
-    mp.status, mp.parent_id = "accepted", parent.id
+    mp.status = "accepted"
     audit(db, parent.id, reviewer, "initiative_created", proposal_id=mp.id, children=mp.child_ids,
           contributors=contributors)
     notify(db, parent.id, f"{', '.join(mp.child_ids)} merged into {parent.id} '{parent.title}'. "
@@ -394,10 +522,11 @@ def decide_merge(db, proposal_id: int, accept: bool, reviewer: str, role: str, r
 # ---------------------------------------------------------------- 3. review workflow
 
 TRANSITIONS = {
-    "Submitted": {"Under Review", "Merged"},
-    "Under Review": {"Approved", "Needs Revision", "Parked", "Merged"},
-    "Needs Revision": {"Submitted", "Parked", "Merged"},
-    "Parked": {"Under Review"},
+    "Submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
+    "Re-submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
+    "Under Review": {"Approved", "Needs Revision", "Rejected", "Merged", "Collabed"},
+    "Needs Revision": {"Submitted", "Rejected", "Merged"},
+    "Rejected": set(),
     "Approved": {"In Progress"},
     "In Progress": {"Delivered"},
     "Delivered": set(),
@@ -425,26 +554,18 @@ def transition(db, idea_id: str, to: str, actor: str, role: str, reason: str = "
     idea = _get(db, idea_id)
     if to in SPECIAL:
         raise WorkflowError(f"To move to {to}, {SPECIAL[to]}.")
+    reason = reason.strip()
     if to in DECISIONS:
-        _require_role(role, {"reviewer", "committee"}, f"decide '{to}'")
-        if not reason.strip():
+        _require_role(role, {"committee"}, f"decide '{to}'")
+        if not reason:
             raise WorkflowError("A decision needs a reason; it is shown to the author.")
     elif to == "Under Review":
-        _require_role(role, {"reviewer", "committee"}, "start a review")
+        _require_role(role, {"committee"}, "start a review")
     elif to == "Delivered":
         _require_role(role, {"owner", "committee"}, "mark an idea delivered")
     _move(db, idea, to, actor, reason)
     return idea_dict(idea)
 
-
-def assign_reviewer(db, idea_id: str, reviewer: str, actor: str, role: str) -> dict:
-    _require_role(role, {"committee", "reviewer"}, "assign reviewers")
-    idea = _get(db, idea_id)
-    idea.reviewer = reviewer
-    audit(db, idea_id, actor, "reviewer_assigned", reviewer=reviewer)
-    if idea.status == "Submitted":
-        _move(db, idea, "Under Review", actor, f"assigned to {reviewer}")
-    return idea_dict(idea)
 
 
 def add_comment(db, idea_id: str, author: str, role: str, body: str, parent_comment_id: int | None = None) -> dict:
@@ -478,7 +599,7 @@ def discussion_summary(db, idea_id: str) -> dict:
 
 def start_execution(db, idea_id: str, owner: str, actor: str, role: str) -> dict:
     """Approved -> In Progress: set the owner, run plan-execution, create milestones and planned impact."""
-    _require_role(role, {"committee", "reviewer", "owner"}, "start execution")
+    _require_role(role, {"committee", "owner"}, "start execution")
     idea = _get(db, idea_id)
     if idea.status != "Approved":
         raise WorkflowError(f"Only Approved ideas can start (now {idea.status}).")
@@ -507,6 +628,43 @@ def complete_milestone(db, milestone_id: int, actor: str) -> dict:
     audit(db, m.idea_id, actor, "milestone_done", milestone=m.title)
     notify(db, m.idea_id, f"{m.idea_id}: milestone '{m.title}' done ({actor}).")
     return {"id": m.id, "title": m.title, "done": True}
+
+
+IMPLEMENTATION_STAGES = ("Design", "Development", "Testing", "Maintenance", "Live")
+
+
+def stage_progress_view(tracking):
+    if tracking is None:
+        return None
+    return {"stage": tracking.stage}
+
+
+def progress_owner(idea):
+    return idea.owner or idea.submitter
+
+
+def save_implementation_progress(db, idea_id: str, actor: str, stage: str) -> dict:
+    idea = _get(db, idea_id)
+    if idea.status not in {"Approved", "In Progress", "Delivered"}:
+        raise WorkflowError("Progress can only be updated for approved ideas.")
+    editors = [progress_owner(idea)]
+    if idea.id.startswith("COLLAB-"):
+        editors.extend(idea.contributors or [])
+    if not actor.strip() or actor.strip().casefold() not in {(person or "").strip().casefold() for person in editors}:
+        raise PermissionError("Only the project owner or an approved collaboration contributor can update progress.")
+    if stage not in IMPLEMENTATION_STAGES:
+        raise WorkflowError("Select a valid project stage.")
+    tracking = db.get(ImplementationProgress, idea_id)
+    if tracking is None:
+        tracking = ImplementationProgress(idea_id=idea_id, stage=stage)
+        db.add(tracking)
+        changed = True
+    else:
+        changed = tracking.stage != stage
+        tracking.stage = stage
+    if changed:
+        audit(db, idea_id, actor, "implementation_stage_updated", stage=stage)
+    return stage_progress_view(tracking)
 
 
 def post_update(db, idea_id: str, author: str, body: str) -> dict:
@@ -542,17 +700,10 @@ STAGE = {"Submitted": 0, "Under Review": 1, "Needs Revision": 1, "Parked": 1, "M
 
 
 def _idea_summary(db, i: Idea) -> dict:
-    """List view of an idea with latest score summary, metadata, and milestone progress."""
-    ev = latest_evaluation(db, i.id)
-    ms = db.query(Milestone).filter_by(idea_id=i.id).all()
-    done_count = sum(1 for m in ms if m.done)
-    total_count = len(ms)
-    if total_count:
-        progress = round(100 * done_count / total_count)
-    elif i.status == "Delivered":
-        progress = 100
-    else:
-        progress = 0
+    """List view of an idea with its latest score summary and implementation stage."""
+    ev = latest_evaluation(db, i.id, i.current_version or 1)
+    tracking = db.get(ImplementationProgress, i.id)
+    saved_progress = stage_progress_view(tracking)
     has_override = bool(ev and db.query(ScoreOverride).filter_by(evaluation_id=ev.id).count() > 0)
     ai_overall = weighted_overall(ev.scores) if ev and ev.scores else None
     return {
@@ -560,16 +711,13 @@ def _idea_summary(db, i: Idea) -> dict:
         "submitter": i.submitter,
         "contributors": i.contributors or [],
         "owner": i.owner,
-        "reviewer": i.reviewer,
         "created_at": i.created_at,
         "ai_status": "done" if ev else "pending",
         "ai_overall": ai_overall,
         "overall": ev.overall if ev else None,
         "recommendation": ev.recommendation if ev else None,
         "has_override": has_override,
-        "milestone_done": done_count,
-        "milestone_total": total_count,
-        "progress": progress,
+        "progress_stage": saved_progress["stage"] if saved_progress else None,
     }
 
 
@@ -630,17 +778,15 @@ def delete_idea(db, idea_id: str, actor: str, role: str) -> dict:
     return archive_idea(db, idea_id, actor, role, reason="removed by user")
 
 
-def list_audit_events(db, limit: int = 100) -> list[dict]:
-    rows = db.query(AuditEvent).order_by(AuditEvent.id.desc()).limit(limit).all()
-    return [{"id": a.id, "idea_id": a.idea_id, "actor": a.actor, "action": a.action,
-             "detail": a.detail, "at": a.created_at} for a in rows]
-
 
 def chat_with_copilot(message: str) -> dict:
     if not message.strip():
         raise WorkflowError("Message cannot be empty.")
     res = run_copilot(message.strip())
-    return {"reply": str(res.content or "")}
+    reply = str(res.content or "")
+    reply = re.sub(r"[*_~`]+", "", reply)
+    reply = re.sub(r"^#{1,6}\s*", "", reply, flags=re.MULTILINE)
+    return {"reply": re.sub(r"\n{3,}", "\n\n", reply).strip()}
 
 
 def dashboard(db) -> dict:
@@ -672,7 +818,7 @@ def dashboard(db) -> dict:
             t[f"realised_{r['basis']}"] += r["realised"]
     top = []
     for i in tracked:
-        ev = latest_evaluation(db, i.id)
+        ev = latest_evaluation(db, i.id, i.current_version or 1)
         if ev:
             top.append({"id": i.id, "title": i.title, "status": i.status, "overall": ev.overall})
     top.sort(key=lambda x: x["overall"], reverse=True)
@@ -686,17 +832,62 @@ def dashboard(db) -> dict:
             "impact": impact, "impact_totals": totals, "execution_progress": progress}
 
 
+def notifications(db, actor: str, role: str, limit: int = 50) -> list[dict]:
+    from . import collabs
+
+    identity = actor.strip().casefold()
+    events = collabs.notifications(db, actor, role) if identity else []
+    rows = db.query(Notification).order_by(Notification.id.desc()).all()
+    for row in rows:
+        idea = db.get(Idea, row.idea_id) if row.idea_id else None
+        is_admin_notice = bool(identity and role == "committee" and row.channel == "Admin")
+        is_participant = bool(idea and identity and identity in {
+            (idea.submitter or "").strip().casefold(),
+            (idea.owner or "").strip().casefold(),
+            *(person.strip().casefold() for person in (idea.contributors or [])),
+        })
+        if is_admin_notice or (row.channel != "Admin" and is_participant):
+            events.append({
+                "idea_id": row.idea_id,
+                "message": row.message,
+                "at": row.created_at,
+            })
+
+    unique = {}
+    for event in events:
+        timestamp = event["at"]
+        stamp = timestamp.timestamp() if hasattr(timestamp, "timestamp") else str(timestamp)
+        key = (event.get("idea_id"), event.get("collab_id"), event.get("message"), stamp)
+        unique[key] = event
+    ordered = sorted(
+        unique.values(),
+        key=lambda event: event["at"].timestamp()
+        if hasattr(event["at"], "timestamp")
+        else 0,
+        reverse=True,
+    )
+    return ordered[:max(1, min(limit, 100))]
+
+
 def idea_detail(db, idea_id: str) -> dict:
     idea = _get(db, idea_id)
     evs = db.query(Evaluation).filter_by(idea_id=idea_id).order_by(Evaluation.version).all()
     q = lambda model: db.query(model).filter_by(idea_id=idea_id)  # noqa: E731
     pending = _open_proposal(db, idea_id)
+    tracking = db.get(ImplementationProgress, idea_id)
+    decision = next((entry.detail for entry in db.query(AuditEvent).filter_by(
+        idea_id=idea_id, action="status_changed"
+    ).order_by(AuditEvent.id.desc()) if (entry.detail or {}).get("to") in DECISIONS), None)
     return {
+        "approved_matches": next((event.detail["matches"] for event in q(AuditEvent).filter_by(
+            action="approved_idea_match").order_by(AuditEvent.id.desc())), []),
+        "decision": decision,
+        "implementation_progress": stage_progress_view(tracking),
         "idea": {**idea_dict(idea), "submitter": idea.submitter, "contributors": idea.contributors,
-                 "owner": idea.owner, "reviewer": idea.reviewer,
+                 "owner": idea.owner,
                  "children": [c.id for c in db.query(Idea).filter_by(parent_id=idea_id)]},
         "current_version": idea.current_version or 1,
-        "ai_status": "done" if evs else "pending",                        # pending -> show "Retry AI analysis"
+        "ai_status": "done" if any(e.idea_version == (idea.current_version or 1) for e in evs) else "pending",
         "pending_proposal": _version_dict(pending) if pending else None,   # "AI suggested v2" banner
         "versions": list_versions(db, idea_id),                            # version timeline
         "evaluations": [{**evaluation_view(e), "overrides": [
@@ -721,16 +912,16 @@ def idea_detail(db, idea_id: str) -> dict:
                            for u in q(StatusUpdate).order_by(StatusUpdate.created_at)],
         "impact": [_impact_row(m) for m in q(ImpactMetric)],
         "audit_trail": [{"at": a.created_at, "actor": a.actor, "action": a.action, "detail": a.detail}
-                        for a in db.query(AuditEvent).filter_by(idea_id=idea_id).order_by(AuditEvent.id)],
+                        for a in q(AuditEvent).order_by(AuditEvent.id)],
     }
 
 
 # ---------------------------------------------------------------- 6. idea versions
 # Every text change is a new IdeaVersion. Humans' edits are accepted at once; the AI's
-# suggested_revision is only *proposed* until a contributor, reviewer or committee member accepts it.
+# suggested_revision is only *proposed* until the author, a contributor, or an admin accepts it.
 
 EDITABLE_STATUSES = {"Submitted", "Needs Revision"}       # same rule refine_idea already used
-DECIDER_ROLES = {"reviewer", "committee"}
+DECIDER_ROLES = {"committee"}
 TEXT_FIELDS = ("title", "description", "expected_impact")
 
 
@@ -757,7 +948,7 @@ def _open_proposal(db, idea_id: str):
 
 
 def ensure_v1(db, idea, author: str | None = None):
-    """v1 = the idea's text as first saved. Called by submit_idea, seed.py, and lazily for merged initiatives."""
+    """v1 = the idea's text as first saved. Called by submit_idea and lazily for merged initiatives."""
     v1 = db.query(IdeaVersion).filter_by(idea_id=idea.id, version=1).first()
     if v1:
         return v1
@@ -771,18 +962,12 @@ def ensure_v1(db, idea, author: str | None = None):
     return v1
 
 
-def propose_version(db, idea, suggestions, playbook_version: str, actor: str = "ai", force: bool = False):
-    """Store improve-idea's suggested_revision as a *proposed* version. Returns it, or None if skipped.
-
-    Loop guards: one open proposal per idea; no automatic proposal on top of a version the AI wrote
-    (force=True for the manual /improve route); nothing saved if the AI changed nothing.
-    """
+def propose_version(db, idea, suggestions, playbook_version: str, actor: str = "ai"):
+    """Store an on-demand preview for the current version."""
     ensure_v1(db, idea)
     if _open_proposal(db, idea.id):
         return None
     current = _version_row(db, idea.id, idea.current_version or 1)
-    if current.source == "ai" and not force:
-        return None
     rev = suggestions.suggested_revision
     
     if not getattr(rev, "changes", None):      # the AI said there is nothing to change
@@ -803,21 +988,24 @@ def propose_version(db, idea, suggestions, playbook_version: str, actor: str = "
     return v
 
 
-def improve_and_save(db, idea_id: str, actor: str = "ai") -> dict:
-    """POST /ideas/{id}/improve - ask the AI for a better version on demand."""
+def improve_and_save(db, idea_id: str, actor: str, role: str) -> dict:
+    """Ask the AI for a preview on demand."""
+    if role in DECIDER_ROLES:
+        raise PermissionError("Only authors or contributors can request an improvement.")
     idea = _get(db, idea_id)
+    _can_decide(idea, actor, role)
     if idea.status not in EDITABLE_STATUSES:
         raise WorkflowError(f"Ideas can be revised only while Submitted or Needs Revision (now {idea.status}).")
     pending = _open_proposal(db, idea_id)
     if pending:
         return {"created": False, "reason": "a proposal is already waiting for review",
                 "proposal": _version_dict(pending)}
-    ev = latest_evaluation(db, idea_id)
+    ev = latest_evaluation(db, idea_id, idea.current_version or 1)
     sug, ver = run_playbook("improve-idea", {"idea": _payload(idea),
                                              "evaluation": ({"scores": ev.effective_scores,
                                                              "recommendation": ev.recommendation,
                                                              "risk_flags": ev.risk_flags} if ev else None)})
-    v = propose_version(db, idea, sug, ver, actor, force=True)
+    v = propose_version(db, idea, sug, ver)
     return {"created": v is not None, "reason": None if v else "the AI found nothing to change",
             "proposal": _version_dict(v) if v else None,
             "suggestions": sug.model_dump(exclude={"suggested_revision"})}
@@ -851,7 +1039,7 @@ def list_versions(db, idea_id: str) -> list[dict]:
     idea = _get(db, idea_id)
     ensure_v1(db, idea)
     out = []
-    for v in db.query(IdeaVersion).filter_by(idea_id=idea_id).order_by(IdeaVersion.version):
+    for v in db.query(IdeaVersion).filter_by(idea_id=idea_id, status="accepted").order_by(IdeaVersion.version):
         ev = (db.query(Evaluation).filter_by(idea_id=idea_id, idea_version=v.version)
               .order_by(Evaluation.version.desc()).first())
         out.append({**_version_dict(v), "overall_score": ev.overall if ev else None,   # "v1 3.2 -> v2 3.9"
@@ -868,9 +1056,9 @@ def get_version(db, idea_id: str, version: int) -> dict:
 
 
 def _can_decide(idea, actor: str, role: str) -> None:
-    if role in DECIDER_ROLES or actor in (idea.contributors or []):
+    if role in DECIDER_ROLES or actor == idea.submitter or actor in (idea.contributors or []):
         return
-    raise PermissionError("Only a contributor to this idea, a reviewer or the committee can decide on a version.")
+    raise PermissionError("Only the author, a contributor, or an admin can decide on a version.")
 
 
 def accept_version(db, idea_id: str, version: int, actor: str, role: str) -> dict:
@@ -879,8 +1067,8 @@ def accept_version(db, idea_id: str, version: int, actor: str, role: str) -> dic
     if idea.status not in EDITABLE_STATUSES:
         raise WorkflowError(f"Ideas can be revised only while Submitted or Needs Revision (now {idea.status}).")
     v = _version_row(db, idea_id, version)
-    if v.status != "proposed":
-        raise WorkflowError(f"v{version} is {v.status}; only proposed versions can be accepted.")
+    if v.status != "proposed" or v.based_on != (idea.current_version or 1):
+        raise WorkflowError("This preview is no longer available for the current idea version.")
     old = idea.current_version or 1
     before = latest_evaluation(db, idea_id)
     v.status = "accepted"
@@ -889,14 +1077,15 @@ def accept_version(db, idea_id: str, version: int, actor: str, role: str) -> dic
     db.flush()
     audit(db, idea_id, actor, "version_accepted", version=v.version, replaced=old, role=role)
     if idea.status == "Needs Revision":
-        _move(db, idea, "Submitted", actor, f"resubmitted with v{v.version}")
-    # New text -> fresh score and duplicate check. propose_version will not stack another AI
-    # proposal on this AI-written version, so this cannot loop.
-    after = evaluate_and_save(db, idea_id, trigger="version_accepted", actor="ai")
-    overlaps = detect_and_save(db, idea_id, actor="ai")
-    return {"accepted": _version_dict(v), "before": before.overall if before else None, "after": after.overall,
-            "delta": round(after.overall - before.overall, 2) if before else None,
-            "evaluation": evaluation_view(after), "overlaps": overlaps}
+        _move(db, idea, "Re-submitted", actor, f"resubmitted with v{v.version}")
+    accepted = _version_dict(v)
+    before_score = before.overall if before else None
+    db.commit()
+    analysis = _run_ai_analysis(db, idea_id, trigger="version_accepted")
+    after = analysis["evaluation"]["overall"] if analysis["evaluation"] else None
+    return {"accepted": accepted, "before": before_score, "after": after,
+            "delta": round(after - before_score, 2) if after is not None and before_score is not None else None,
+            **analysis}
 
 def reject_version(db, idea_id: str, version: int, actor: str, role: str, reason: str = "") -> dict:
     idea = _get(db, idea_id)

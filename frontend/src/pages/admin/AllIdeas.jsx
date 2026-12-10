@@ -1,15 +1,23 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { Search } from "lucide-react";
 
 import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
 
+const statusGroups = {
+  Pending: ["Submitted", "Re-submitted", "Under Review"],
+  Active: ["Approved", "In Progress", "Delivered"],
+};
+
 function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
   const { backendIdeas, error } = useIdeas();
 
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All");
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") || "All";
   const [sort, setSort] = useState("default");
+  const [visibleCount, setVisibleCount] = useState(0);
 
   const fixedStatuses = Array.isArray(fixedStatus)
     ? fixedStatus
@@ -26,7 +34,7 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
 
       const matchesStatus = fixedStatuses
         ? fixedStatuses.includes(idea.status)
-        : status === "All" || idea.status === status;
+        : status === "All" || (statusGroups[status] || [status]).includes(idea.status);
 
       return matchesSearch && matchesStatus;
     })
@@ -74,17 +82,19 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
             <select
               aria-label="Filter by status"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => setParams(e.target.value === "All" ? {} : { status: e.target.value })}
             >
-              <option value="All">All Status</option>
+              <option value="All">All statuses</option>
               <option value="Submitted">Submitted</option>
+              <option value="Re-submitted">Re-submitted</option>
               <option value="Under Review">Under Review</option>
               <option value="Needs Revision">Needs Revision</option>
               <option value="Approved">Approved</option>
               <option value="In Progress">In Progress</option>
               <option value="Delivered">Delivered</option>
-              <option value="Parked">Parked (On Hold)</option>
+              <option value="Rejected">Rejected</option>
               <option value="Merged">Merged</option>
+              <option value="Collabed">Collabed</option>
             </select>
           )}
 
@@ -100,9 +110,13 @@ function AllIdeas({ title = "All Ideas", fixedStatus = "All" }) {
           </select>
         </div>
 
-        <IdeaTable ideas={filteredIdeas} showUser={true} />
+        <IdeaTable
+          ideas={filteredIdeas}
+          showUser
+          onVisibleCountChange={setVisibleCount}
+        />
 
-        <p className="table-count">Showing {filteredIdeas.length} ideas</p>
+        <p className="table-count">Showing {visibleCount} ideas</p>
       </section>
     </div>
   );

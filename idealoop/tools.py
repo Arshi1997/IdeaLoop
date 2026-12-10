@@ -7,7 +7,8 @@ import json
 
 from . import similarity
 from .config import SIMILAR_TOP_K
-from .db import Comment, Evaluation, Idea, SessionLocal
+from .db import Comment, Evaluation, Idea
+from .repositories import session_scope
 
 
 def idea_dict(i: Idea) -> dict:
@@ -24,9 +25,9 @@ def get_idea(idea_id: str) -> str:
     """Get one idea's full text, status, latest AI evaluation and comment count.
 
     Args:
-        idea_id: The idea id, for example "IDEA-003".
+        idea_id: The ID of an existing idea.
     """
-    with SessionLocal() as db:
+    with session_scope() as db:
         i = db.get(Idea, idea_id)
         if not i:
             return json.dumps({"error": f"{idea_id} not found"})
@@ -45,7 +46,7 @@ def list_ideas(status: str = "") -> str:
     Args:
         status: Optional status filter, e.g. "Submitted", "Under Review", "Approved", "In Progress".
     """
-    with SessionLocal() as db:
+    with session_scope() as db:
         q = db.query(Idea)
         if status:
             q = q.filter(Idea.status == status)
@@ -61,7 +62,7 @@ def find_similar_ideas(idea_id: str, top_k: int = SIMILAR_TOP_K) -> str:
         idea_id: The idea to compare against all others.
         top_k: How many candidates to return.
     """
-    with SessionLocal() as db:
+    with session_scope() as db:
         corpus = all_ideas(db)
     me = next((i for i in corpus if i["id"] == idea_id), None)
     if not me:
@@ -74,7 +75,7 @@ def find_similar_ideas(idea_id: str, top_k: int = SIMILAR_TOP_K) -> str:
 def get_dashboard() -> str:
     """Get the impact dashboard: funnel counts, merged clusters, and planned vs realised impact per idea."""
     from .services import dashboard
-    with SessionLocal() as db:
+    with session_scope() as db:
         return json.dumps(dashboard(db), default=str)
 
 

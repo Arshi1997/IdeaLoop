@@ -1,0 +1,37 @@
+﻿.admin-dashboard { display: grid; gap: 20px; }
+.admin-dashboard-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid #f0d4ba;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 100% 0%, #ffdfb8, transparent 72%), #fff8f0;
+}
+.admin-dashboard-hero h1 { font-size: clamp(25px, 4vw, 38px); letter-spacing: -.04em; }
+.admin-dashboard-hero p { margin-top: 6px; color: #6b5b51; }
+.admin-dashboard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
+.admin-dashboard-card {
+  --tone: #9b4b25;
+  --tint: #fff0e2;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 15px;
+  border: 1px solid #eaddd2;
+  background: white;
+  color: #43352c;
+  font-size: 13px;
+}
+.admin-dashboard-card[data-tone="pending"] { --tone: #87580d; --tint: #fff2d6; }
+.admin-dashboard-card[data-tone="active"] { --tone: #286247; --tint: #e8f5ed; }
+.admin-dashboard-card[data-tone="revision"] { --tone: #4b5483; --tint: #eef0fa; }
+.admin-dashboard-card[data-tone="rejected"] { --tone: #993e3d; --tint: #fceeed; }
+.admin-dashboard-card:hover { border-color: var(--tone); background: var(--tint); }
+.admin-dashboard-card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--tint); color: var(--tone); }
+.admin-dashboard-arrow { position: absolute; top: 17px; right: 14px; color: var(--tone); }
+.admin-dashboard-card strong { color: var(--tone); font-size: 29px; line-height: 1.15; }

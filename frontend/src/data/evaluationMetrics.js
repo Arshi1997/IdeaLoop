@@ -15,19 +15,24 @@ export const evaluationMetrics = [
     weight: 0.15,
   },
   {
+    key: "strategic_alignment",
+    label: "Strategic Alignment",
+    weight: 0.15,
+  },
+  {
     key: "innovation",
     label: "Innovation & Uniqueness",
-    weight: 0.1,
+    weight: 0.05,
   },
   {
     key: "clarity_completeness",
     label: "Clarity & Completeness",
-    weight: 0.15,
+    weight: 0.1,
   },
   {
     key: "scalability_reusability",
     label: "Scalability & Reusability",
-    weight: 0.15,
+    weight: 0.1,
   },
 ];
 

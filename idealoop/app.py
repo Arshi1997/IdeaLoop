@@ -1,0 +1,52 @@
+"""FastAPI and AgentOS application factory."""
+
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+import uvicorn
+from agno.os import AgentOS
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .agent import copilot as idealoop_agent
+from .api import router as idealoop_router
+from .db import init_db
+
+init_db()
+
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
+base_app = FastAPI(title="IdeaLoop API")
+base_app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+base_app.include_router(idealoop_router)
+
+agent_os = AgentOS(
+    agents=[idealoop_agent],
+    base_app=base_app,
+    on_route_conflict="preserve_base_app",
+)
+app = agent_os.get_app()
+
+
+def run():
+    uvicorn.run(
+        app,
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+    )

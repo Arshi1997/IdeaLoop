@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -12,7 +13,6 @@ import {
   formatApiError,
   getSessionActor,
 } from "../api/idealoopApi";
-import sampleUsers from "../data/sampleUsers";
 
 const IdeaContext = createContext(null);
 const DRAFTS_STORAGE_KEY = "idealoop-drafts";
@@ -39,7 +39,6 @@ function normalizeBackendIdea(idea) {
     score: idea.ai_overall ?? null,
     adminScore: idea.has_override ? idea.overall : null,
     effectiveScore: idea.overall ?? null,
-    progress: idea.progress ?? 0,
     scoreScale: 5,
     isDraft: false,
   };
@@ -55,22 +54,11 @@ function normalizeDraft(draft) {
     score: null,
     adminScore: null,
     effectiveScore: null,
-    progress: 0,
     isDraft: true,
   };
 }
 
 export function IdeaProvider({ children }) {
-  const [users, setUsers] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("idealoop-users") || "[]");
-      return [...sampleUsers, ...saved.filter((user) => !sampleUsers.some((sample) => sample.email === user.email))];
-    } catch { return sampleUsers; }
-  });
-  const [projects, setProjects] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("idealoop-projects") || "null") || ["Core Platform", "Customer Experience", "Operations Modernization", "Security & Compliance", "Data & AI"]; }
-    catch { return ["Core Platform", "Customer Experience", "Operations Modernization", "Security & Compliance", "Data & AI"]; }
-  });
   const [backendIdeas, setBackendIdeas] = useState([]);
   const [drafts, setDrafts] = useState(loadDrafts);
   const [loading, setLoading] = useState(true);
@@ -83,15 +71,6 @@ export function IdeaProvider({ children }) {
       // Ignore storage quota errors
     }
   }, [drafts]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("idealoop-users", JSON.stringify(users.filter((user) => !sampleUsers.some((sample) => sample.email === user.email))));
-      localStorage.setItem("idealoop-projects", JSON.stringify(projects));
-    } catch (err) {
-      console.error("Organization settings could not be saved", err);
-    }
-  }, [users, projects]);
 
   const refreshIdeas = useCallback(async () => {
     setLoading(true);
@@ -107,10 +86,22 @@ export function IdeaProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    refreshIdeas();
+    const timer = window.setTimeout(() => void refreshIdeas(), 0);
+    return () => window.clearTimeout(timer);
   }, [refreshIdeas]);
 
-  const ideas = [...backendIdeas, ...drafts.map(normalizeDraft)];
+  const standaloneIdeas = useMemo(
+    () => backendIdeas.filter((idea) => !idea.id.startsWith("COLLAB-")),
+    [backendIdeas],
+  );
+  const collaborationIdeas = useMemo(
+    () => backendIdeas.filter((idea) => idea.id.startsWith("COLLAB-")),
+    [backendIdeas],
+  );
+  const ideas = useMemo(
+    () => [...standaloneIdeas, ...drafts.map(normalizeDraft)],
+    [drafts, standaloneIdeas],
+  );
 
   const getIdeaById = useCallback(
     (id) => ideas.find((idea) => idea.id === id),
@@ -134,22 +125,6 @@ export function IdeaProvider({ children }) {
   const removeDraft = useCallback((draftId) => {
     setDrafts((prev) => prev.filter((d) => d.id !== draftId));
   }, []);
-
-  const addUser = useCallback((user) => {
-    if (getSessionActor().uiRole !== "Admin") return false;
-    const normalizedEmail = user.email.trim().toLowerCase();
-    if (users.some((entry) => entry.email.toLowerCase() === normalizedEmail)) return false;
-    setUsers((prev) => [...prev, { ...user, email: normalizedEmail, id: `USER-${crypto.randomUUID().slice(0, 8)}`, role: "User" }]);
-    return true;
-  }, [users]);
-
-  const addProject = useCallback((name) => {
-    if (getSessionActor().uiRole !== "Admin") return false;
-    const clean = name.trim();
-    if (!clean || projects.some((project) => project.toLowerCase() === clean.toLowerCase())) return false;
-    setProjects((prev) => [...prev, clean]);
-    return true;
-  }, [projects]);
 
   const canDeleteIdea = useCallback((idea) => {
     if (!idea) {
@@ -191,9 +166,8 @@ export function IdeaProvider({ children }) {
     <IdeaContext.Provider
       value={{
         ideas,
-        users,
-        projects,
-        backendIdeas,
+        backendIdeas: standaloneIdeas,
+        collaborationIdeas,
         drafts,
         loading,
         error,
@@ -201,8 +175,6 @@ export function IdeaProvider({ children }) {
         getIdeaById,
         saveDraft,
         removeDraft,
-        addUser,
-        addProject,
         deleteIdea,
         canDeleteIdea,
         canEditIdea,

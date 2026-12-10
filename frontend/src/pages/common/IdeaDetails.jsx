@@ -1,43 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
-  GitMerge,
-  MessageSquare,
   Pencil,
-  RefreshCw,
   Rocket,
   Save,
   Sparkles,
   Trash2,
-  Users,
   X,
+  BadgeCheck,
 } from "lucide-react";
 
 import toast from "../../components/toast";
 import DeleteConfirmation from "../../components/DeleteConfirmation";
 import { useIdeas } from "../../context/IdeaContext";
 import {
-  acceptMerge,
   acceptVersion,
-  addComment,
   analyseIdea,
-  assignReviewer,
-  checkOverlaps,
   completeMilestone,
-  evaluateIdea,
   fetchIdeaDetail,
   formatApiError,
-  getDiscussionSummary,
   getSessionActor,
   improveIdea,
-  joinIdea,
   overrideScore,
   postStatusUpdate,
   recordImpact,
   refineIdea,
-  rejectMerge,
   rejectVersion,
   startExecution,
   transitionIdea,
@@ -47,6 +36,7 @@ import {
   evaluationMetrics,
 } from "../../data/evaluationMetrics";
 import "./IdeaDetails.css";
+import "./CollaborationsPage.css";
 
 function formatDate(iso) {
   if (!iso) {
@@ -54,6 +44,40 @@ function formatDate(iso) {
   }
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+}
+
+function parseIdeaDescription(description = "") {
+  const read = (label) =>
+    description.match(new RegExp(`(?:^|\\n)${label}:\\s*([^\\n]+)`, "i"))?.[1]?.trim() || "";
+  const meta = description.match(/Category:\s*([^|\n]+).*?Tech Stack:\s*([^|\n]+).*?Estimated Effort:\s*([^|\n]+).*?Timeline:\s*([^|\n]+)/i);
+  const section = (label) =>
+    description.match(new RegExp(`${label}:\\s*([\\s\\S]*?)(?=\\n\\n[A-Z][^:\\n]+:|$)`, "i"))?.[1]?.trim() || "";
+  return {
+    category: meta?.[1]?.trim() || read("Category"),
+    techStack: meta?.[2]?.trim() || read("Tech Stack"),
+    effort: meta?.[3]?.replace(/\D/g, "") || read("Estimated Effort").replace(/\D/g, ""),
+    timeline: meta?.[4]?.replace(/\D/g, "") || read("Timeline").replace(/\D/g, ""),
+    problem: section("Problem Statement"),
+    solution: section("Proposed Solution"),
+    futureScope: section("Future Scope"),
+    risks: section("Risks & Dependencies"),
+  };
+}
+
+function buildRevisionDescription(form) {
+  const sections = [];
+  if (form.problem.trim()) sections.push(`Problem Statement:\n${form.problem.trim()}`);
+  if (form.solution.trim()) sections.push(`Proposed Solution:\n${form.solution.trim()}`);
+  const meta = [
+    form.category.trim() && `Category: ${form.category.trim()}`,
+    form.techStack.trim() && `Tech Stack: ${form.techStack.trim()}`,
+    form.effort.trim() && `Estimated Effort: ${form.effort.trim()} hours`,
+    form.timeline.trim() && `Timeline: ${form.timeline.trim()} days`,
+  ].filter(Boolean);
+  if (meta.length) sections.push(meta.join(" | "));
+  if (form.futureScope.trim()) sections.push(`Future Scope:\n${form.futureScope.trim()}`);
+  if (form.risks.trim()) sections.push(`Risks & Dependencies:\n${form.risks.trim()}`);
+  return sections.join("\n\n");
 }
 
 function IdeaDetails() {
@@ -68,7 +92,7 @@ function IdeaDetails() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState("Review");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   // Edit / Revise state
@@ -77,6 +101,15 @@ function IdeaDetails() {
     title: "",
     description: "",
     expected_impact: "",
+    department: "",
+    category: "",
+    problem: "",
+    solution: "",
+    techStack: "",
+    effort: "",
+    timeline: "",
+    futureScope: "",
+    risks: "",
   });
 
   // Override state
@@ -84,35 +117,44 @@ function IdeaDetails() {
   const [overrideScores, setOverrideScores] = useState({});
   const [overrideReason, setOverrideReason] = useState("");
 
-  // Decision / Reviewer state
+  // Admin decision state
   const [decisionReason, setDecisionReason] = useState("");
-  const [reviewerInput, setReviewerInput] = useState("");
-
-  // Discussion state
-  const [commentBody, setCommentBody] = useState("");
-  const [discussionSummary, setDiscussionSummary] = useState(null);
+  const [previewId, setPreviewId] = useState(null);
+  const [confirmStatus, setConfirmStatus] = useState("");
 
   // Execution state
   const [ownerInput, setOwnerInput] = useState("");
   const [updateBody, setUpdateBody] = useState("");
   const [impactInputs, setImpactInputs] = useState({});
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = async () => {
     setLoading(true);
     setError("");
     try {
       const data = await fetchIdeaDetail(id);
       setDetail(data);
       const idea = data.idea;
+      if (isAdmin && ["Submitted", "Re-submitted", "Under Review"].includes(idea.status)) {
+        setActiveTab("Review");
+      }
+      const parsed = parseIdeaDescription(idea.description);
       setReviseForm({
         title: idea.title || "",
-        description: idea.description || "",
+        description: parsed.problem || idea.description || "",
         expected_impact: idea.expected_impact || "",
+        department: idea.department || "",
+        category: parsed.category,
+        problem: parsed.problem,
+        solution: parsed.solution,
+        techStack: parsed.techStack,
+        effort: parsed.effort,
+        timeline: parsed.timeline,
+        futureScope: parsed.futureScope,
+        risks: parsed.risks,
       });
-      setReviewerInput(idea.reviewer || actor);
       setOwnerInput(idea.owner || idea.submitter || actor);
 
-      const latestEv = data.evaluations?.[data.evaluations.length - 1];
+      const latestEv = data.ai_status === "done" ? data.evaluations?.at(-1) : null;
       if (latestEv?.scores) {
         const nextAccepted = {};
         const nextScores = {};
@@ -139,11 +181,13 @@ function IdeaDetails() {
     } finally {
       setLoading(false);
     }
-  }, [id, actor]);
+  };
+  const loadRouteIdea = useEffectEvent(loadDetail);
 
   useEffect(() => {
-    loadDetail();
-  }, [loadDetail]);
+    const timer = setTimeout(() => loadRouteIdea(), 0);
+    return () => clearTimeout(timer);
+  }, [id]);
 
   const runAction = async (fn, successMsg) => {
     setBusy(true);
@@ -168,7 +212,7 @@ function IdeaDetails() {
   if (loading && !detail) {
     return (
       <div className="content-card">
-        <p>Loading idea details...</p>
+        <p role="status">Loading idea details?</p>
       </div>
     );
   }
@@ -189,22 +233,21 @@ function IdeaDetails() {
   }
 
   const idea = detail.idea;
-  const latestEv = detail.evaluations?.[detail.evaluations.length - 1] || null;
+  const latestEv = detail.ai_status === "done" ? detail.evaluations?.at(-1) : null;
+  const scoredCriteria = Object.keys(latestEv?.ai_scores || {});
+  const reviewedCriteria = new Set((latestEv?.overrides || []).map(({ criterion }) => criterion));
+  const reviewedCriteriaCount = scoredCriteria.filter((criterion) => reviewedCriteria.has(criterion)).length;
+  const hasReviewedEvaluation = scoredCriteria.length > 0
+    && scoredCriteria.every((criterion) => reviewedCriteria.has(criterion));
   const latestAiOverall = latestEv?.ai_scores
     ? calculateOverallScore(latestEv.ai_scores, latestEv.weights)
     : null;
-  const effectiveOverall = latestEv?.overall ?? null;
   const isEditable = ["Submitted", "Needs Revision"].includes(idea.status);
   const isContributor = (idea.contributors || []).some(
     (c) => String(c).toLowerCase() === email.toLowerCase()
   );
   const milestones = detail.milestones || [];
   const milestoneDone = milestones.filter((m) => m.done).length;
-  const progressPct = milestones.length
-    ? Math.round((100 * milestoneDone) / milestones.length)
-    : idea.status === "Delivered"
-    ? 100
-    : 0;
 
   const hasScoreOverride = evaluationMetrics.some(
     ({ key }) => accepted[key] === false
@@ -221,27 +264,20 @@ function IdeaDetails() {
     ? calculateOverallScore(draftEffectiveScores, latestEv.weights)
     : null;
 
-  const tabs = [
-    "Overview",
-    "AI Evaluation",
-    "Overlaps & Merges",
-    "Discussion",
-    "Execution",
-    "Version History",
-    "Audit Trail",
-  ];
+  const tabs = ["Review", "Execution"];
 
   const handleSaveRevision = async () => {
-    if (!reviseForm.title.trim() || !reviseForm.description.trim()) {
-      toast.error("Title and description cannot be empty.");
+    if (!reviseForm.title.trim() || !reviseForm.problem.trim() || !reviseForm.solution.trim()) {
+      toast.error("Title, problem statement and proposed solution are required.");
       return;
     }
+    const description = buildRevisionDescription(reviseForm);
     const res = await runAction(
       () =>
         refineIdea(idea.id, {
           author: actor,
           title: reviseForm.title.trim(),
-          description: reviseForm.description.trim(),
+          description,
           expected_impact: reviseForm.expected_impact.trim(),
         }),
       (r) =>
@@ -258,13 +294,7 @@ function IdeaDetails() {
     if (!latestEv) {
       return;
     }
-    const changed = evaluationMetrics.filter(({ key }) => {
-      const targetScore = Number(
-        accepted[key] ? latestEv.ai_scores?.[key]?.score : overrideScores[key]
-      );
-      const currentEff = latestEv.scores?.[key]?.score;
-      return targetScore !== currentEff;
-    });
+    const changed = evaluationMetrics.filter(({ key }) => latestEv.ai_scores?.[key]?.score != null);
 
     if (changed.length === 0) {
       toast.info("No score changes to save.");
@@ -281,7 +311,11 @@ function IdeaDetails() {
       }
     }
 
-    if (!overrideReason.trim()) {
+    const hasManualOverride = changed.some(({ key }) => accepted[key] === false);
+    const justification = hasManualOverride
+      ? overrideReason.trim()
+      : "Accepted AI score as the final admin score.";
+    if (hasManualOverride && !justification) {
       toast.error("Please provide an override justification.");
       return;
     }
@@ -294,7 +328,7 @@ function IdeaDetails() {
         await overrideScore(idea.id, {
           criterion: key,
           score: val,
-          reason: overrideReason.trim(),
+          reason: justification,
           actor,
           role: backendRole,
         });
@@ -303,31 +337,13 @@ function IdeaDetails() {
   };
 
   const handleTransition = async (targetStatus) => {
-    const needsReason = ["Approved", "Needs Revision", "Parked"].includes(targetStatus);
+    const needsReason = ["Approved", "Needs Revision", "Rejected"].includes(targetStatus);
     if (needsReason && !decisionReason.trim()) {
+      document.getElementById("decisionFeedback")?.focus();
       toast.error("Please enter a decision reason or justification.");
       return;
     }
-    if (!window.confirm(`Confirm status move to "${targetStatus}"?`)) {
-      return;
-    }
-
-    await runAction(async () => {
-      if (idea.status === "Submitted" && needsReason) {
-        await transitionIdea(idea.id, {
-          to: "Under Review",
-          actor,
-          role: backendRole,
-          reason: "Started review for decision",
-        });
-      }
-      await transitionIdea(idea.id, {
-        to: targetStatus,
-        actor,
-        role: backendRole,
-        reason: decisionReason.trim(),
-      });
-    }, `Idea moved to ${targetStatus}!`);
+    setConfirmStatus(targetStatus);
   };
 
   const handleDelete = async () => {
@@ -348,27 +364,40 @@ function IdeaDetails() {
     }
   };
 
-  const handleGenerateSummary = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await getDiscussionSummary(idea.id);
-      setDiscussionSummary(res);
-      toast.success("AI discussion summary generated!");
-    } catch (err) {
-      const msg = formatApiError(err, "Unable to generate discussion summary.");
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="idea-details-page">
+    <div className="idea-details-page" aria-busy={busy || loading}>
+      {confirmStatus && (
+        <dialog open className="signout-dialog" aria-labelledby="status-confirm-title">
+          <h2 id="status-confirm-title">Confirm decision: {confirmStatus}</h2>
+          <p>This decision will be recorded and the submitter will be notified.</p>
+          <div className="signout-dialog-actions">
+            <button type="button" className="secondary-button" onClick={() => setConfirmStatus("")}>Cancel</button>
+            <button type="button" className="primary-button" onClick={async () => {
+              const targetStatus = confirmStatus;
+              setConfirmStatus("");
+              await runAction(async () => {
+                await transitionIdea(idea.id, {
+                  to: targetStatus,
+                  actor,
+                  role: backendRole,
+                  reason: decisionReason.trim(),
+                });
+              }, `Idea moved to ${targetStatus}!`);
+            }}>Confirm decision</button>
+          </div>
+        </dialog>
+      )}
       <button
         className="secondary-button back-button"
-        onClick={() => navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas")}
+        onClick={() => {
+          const draftId = sessionStorage.getItem("idealoop-similar-draft");
+          if (!isAdmin && draftId) {
+            sessionStorage.removeItem("idealoop-similar-draft");
+            navigate(`/user/new-idea?draftId=${encodeURIComponent(draftId)}`);
+            return;
+          }
+          navigate(isAdmin ? "/admin/all-ideas" : "/user/my-ideas");
+        }}
       >
         <ArrowLeft size={16} />
         Back to Ideas
@@ -393,7 +422,7 @@ function IdeaDetails() {
           </span>
 
           {detail.ai_status === "pending" &&
-            !["Merged", "Delivered"].includes(idea.status) && (
+            !["Merged", "Collabed", "Delivered", "Rejected"].includes(idea.status) && (
               <button
                 type="button"
                 className="primary-button"
@@ -403,24 +432,19 @@ function IdeaDetails() {
                 }
               >
                 <Sparkles size={16} />
-                Run / Retry AI Analysis
+                Retry AI Analysis
               </button>
             )}
 
-          {!isAdmin && !isContributor && idea.status !== "Delivered" && (
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy}
-              onClick={() =>
-                runAction(
-                  () => joinIdea(idea.id, actor, ""),
-                  "Joined as contributor!"
-                )
-              }
-            >
-              <Users size={16} />
-              Join Idea
+          {isEditable && !isAdmin && isContributor && (
+            <button type="button" className="secondary-button" disabled={busy} onClick={async () => {
+              await runAction(async () => {
+                const result = await improveIdea(idea.id, actor, backendRole);
+                if (result.proposal) setPreviewId(idea.id);
+                return result;
+              }, (result) => result.proposal ? "Improvement preview ready." : result.reason);
+            }}>
+              <Sparkles size={16} /> Improve with AI
             </button>
           )}
 
@@ -444,13 +468,13 @@ function IdeaDetails() {
         </div>
       )}
 
-      {detail.pending_proposal && isEditable && (
+      {detail.pending_proposal && isEditable && !isAdmin && isContributor && previewId === idea.id && (
         <div className="ai-proposal-banner">
           <div className="section-header" style={{ marginBottom: "10px" }}>
             <div className="hint-header">
               <Sparkles size={18} />
               <strong>
-                AI Suggested Improved Version (v{detail.pending_proposal.version})
+                AI improvement preview
               </strong>
             </div>
             <div className="table-actions">
@@ -469,13 +493,14 @@ function IdeaDetails() {
                             actor,
                             backendRole
                           ),
-                        (r) =>
-                          `Accepted v${detail.pending_proposal.version}! Score: ${r.before ?? "—"} -> ${r.after}`
+                        (r) => r.ai_status === "pending"
+                          ? "New version saved. AI scoring is pending."
+                          : "New version accepted and scored."
                       )
                     }
                   >
                     <Check size={15} />
-                    Accept & Rescore
+                    Accept and create version
                   </button>
                   <button
                     type="button"
@@ -491,12 +516,12 @@ function IdeaDetails() {
                             backendRole,
                             "Rejected in UI"
                           ),
-                        "AI proposal rejected."
+                        "Preview discarded."
                       )
                     }
                   >
                     <X size={15} />
-                    Reject
+                    Discard preview
                   </button>
                 </>
               )}
@@ -526,22 +551,42 @@ function IdeaDetails() {
         </div>
       )}
 
+      {isAdmin && detail.approved_matches?.length > 0 && (
+        <section className="content-card">
+          <h2>Matches approved ideas</h2>
+          <ul>
+            {detail.approved_matches.map((match) => (
+              <li key={match.id}>
+                <Link to={`/admin/ideas/${encodeURIComponent(match.id)}`}>{match.id} ? {match.title}</Link>
+                <p>{match.explanation}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {idea.status === "Collabed" && (
+        <section className="content-card">
+          <p>This original idea was combined into {idea.parent_id}.</p>
+          <Link to={isAdmin ? "/admin/collaborations" : "/user/collaborations"}>Open Collabs</Link>
+        </section>
+      )}
+
+      {detail.decision?.reason && (
+        <section className="content-card">
+          <h2>Decision: {detail.decision.to}</h2>
+          <p>{detail.decision.reason}</p>
+        </section>
+      )}
+
       <div className="evaluation-summary">
         <div className="score-card">
-          <p>Effective Score</p>
-          <h2>{effectiveOverall !== null ? `${effectiveOverall} / 5` : "Pending"}</h2>
+          <p>AI Score</p>
+          <h2>{latestAiOverall != null ? `${latestAiOverall} / 5` : "Pending"}</h2>
         </div>
-
         <div className="score-card">
-          <p>Original AI Score</p>
-          <h2>{latestAiOverall !== null ? `${latestAiOverall} / 5` : "Pending"}</h2>
-        </div>
-
-        <div className="score-card">
-          <p>AI Recommendation & Progress</p>
-          <h2>
-            {latestEv?.recommendation || "Pending"} ({progressPct}%)
-          </h2>
+          <p>Final Score</p>
+          <h2>{latestEv?.overrides?.length ? `${latestEv.overall} / 5` : latestAiOverall != null ? `${latestAiOverall} / 5` : "Pending"}</h2>
         </div>
       </div>
 
@@ -558,7 +603,7 @@ function IdeaDetails() {
       </div>
 
       {/* OVERVIEW */}
-      {activeTab === "Overview" && (
+      {activeTab === "Review" && (
         <section className="content-card">
           <div className="section-header">
             <h2>Idea Information</h2>
@@ -567,10 +612,20 @@ function IdeaDetails() {
                 className="primary-button"
                 disabled={busy}
                 onClick={() => {
+                  const parsed = parseIdeaDescription(idea.description);
                   setReviseForm({
                     title: idea.title || "",
-                    description: idea.description || "",
+                    description: parsed.problem || idea.description || "",
                     expected_impact: idea.expected_impact || "",
+                    department: idea.department || "",
+                    category: parsed.category,
+                    problem: parsed.problem,
+                    solution: parsed.solution,
+                    techStack: parsed.techStack,
+                    effort: parsed.effort,
+                    timeline: parsed.timeline,
+                    futureScope: parsed.futureScope,
+                    risks: parsed.risks,
                   });
                   setEditing(true);
                 }}
@@ -599,8 +654,17 @@ function IdeaDetails() {
 
             <div className="field">
               <label>Department</label>
-              <p className="detail-value">{idea.department || "Not specified"}</p>
+              {editing ? (
+                <input value={reviseForm.department} maxLength={30} onChange={(e)=>setReviseForm({...reviseForm,department:e.target.value})}/>
+              ) : <p className="detail-value">{idea.department || "Not specified"}</p>}
             </div>
+
+            {editing && (
+              <div className="field">
+                <label htmlFor="rev-category">Category</label>
+                <input id="rev-category" value={reviseForm.category} maxLength={40} onChange={(e)=>setReviseForm({...reviseForm,category:e.target.value})}/>
+              </div>
+            )}
 
             <div className="field">
               <label>Contributors</label>
@@ -609,15 +673,13 @@ function IdeaDetails() {
               </p>
             </div>
 
-            <div className="field">
-              <label>Reviewer</label>
-              <p className="detail-value">{idea.reviewer || "Unassigned"}</p>
-            </div>
 
-            <div className="field">
-              <label>Execution Owner</label>
-              <p className="detail-value">{idea.owner || "Unassigned"}</p>
-            </div>
+            {!editing && (
+              <div className="field">
+                <label>Execution Owner</label>
+                <p className="detail-value">{idea.owner || "Unassigned"}</p>
+              </div>
+            )}
 
             <div className="field full-width">
               <label htmlFor="rev-desc">Description</label>
@@ -625,15 +687,34 @@ function IdeaDetails() {
                 <textarea
                   id="rev-desc"
                   rows={6}
-                  value={reviseForm.description}
+                  value={reviseForm.problem}
                   onChange={(e) =>
-                    setReviseForm({ ...reviseForm, description: e.target.value })
+                    setReviseForm({ ...reviseForm, problem: e.target.value })
                   }
+                  maxLength={1200}
                 />
               ) : (
                 <p className="detail-value">{idea.description}</p>
               )}
             </div>
+
+            {editing && (
+              <div className="field full-width">
+                <label htmlFor="rev-solution">Proposed Solution</label>
+                <textarea id="rev-solution" rows={5} value={reviseForm.solution} maxLength={1200} onChange={(e)=>setReviseForm({...reviseForm,solution:e.target.value})}/>
+                <small className="char-limit">{reviseForm.solution.length}/1200 characters</small>
+              </div>
+            )}
+
+            {editing && (
+              <>
+                <div className="field"><label>Technology Stack</label><input value={reviseForm.techStack} maxLength={200} onChange={(e)=>setReviseForm({...reviseForm,techStack:e.target.value})}/><small className="char-limit">{reviseForm.techStack.length}/200 characters</small></div>
+                <div className="field"><label>Estimated Effort (hours)</label><input type="number" min="1" max="99999" value={reviseForm.effort} onChange={(e)=>setReviseForm({...reviseForm,effort:e.target.value})}/></div>
+                <div className="field"><label>Implementation Timeline (days)</label><input type="number" min="1" max="99999" value={reviseForm.timeline} onChange={(e)=>setReviseForm({...reviseForm,timeline:e.target.value})}/></div>
+                <div className="field full-width"><label>Future Expansion Scope</label><textarea rows={3} maxLength={1000} value={reviseForm.futureScope} onChange={(e)=>setReviseForm({...reviseForm,futureScope:e.target.value})}/><small className="char-limit">{reviseForm.futureScope.length}/1000 characters</small></div>
+                <div className="field full-width"><label>Risks and Dependencies</label><textarea rows={3} maxLength={1000} value={reviseForm.risks} onChange={(e)=>setReviseForm({...reviseForm,risks:e.target.value})}/><small className="char-limit">{reviseForm.risks.length}/1000 characters</small></div>
+              </>
+            )}
 
             <div className="field full-width">
               <label htmlFor="rev-impact">Expected Impact</label>
@@ -682,68 +763,27 @@ function IdeaDetails() {
       )}
 
       {/* AI EVALUATION */}
-      {activeTab === "AI Evaluation" && (
+      {activeTab === "Review" && (
         <section className="content-card">
           <div className="section-header">
-            <h2>AI Evaluation & Rubric (1–5 Scale)</h2>
-            <div className="table-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy || ["Merged", "Delivered"].includes(idea.status)}
-                onClick={() =>
-                  runAction(
-                    () => evaluateIdea(idea.id),
-                    "Re-evaluated idea with AI!"
-                  )
-                }
-              >
-                <RefreshCw size={15} />
-                Re-run Evaluation
-              </button>
-              {isEditable && (
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy}
-                  onClick={() =>
-                    runAction(
-                      () => improveIdea(idea.id),
-                      (r) =>
-                        r?.created
-                          ? "AI proposed an improved version!"
-                          : r?.reason || "No new proposal created."
-                    )
-                  }
-                >
-                  <Sparkles size={15} />
-                  Ask AI to Improve
-                </button>
-              )}
-            </div>
+            <h2>Evaluation & Rubric (1–5 Scale)</h2>
           </div>
 
           {!latestEv ? (
             <p className="muted-text">
-              AI evaluation is pending. Click "Run / Retry AI Analysis" or "Re-run Evaluation" above.
+              AI evaluation is pending. Use "Retry AI Analysis" to finish the initial evaluation.
             </p>
           ) : (
             <>
-              {latestEv.risk_flags?.length > 0 && (
-                <div className="evaluation-warning">
-                  <strong>Risk Flags:</strong> {latestEv.risk_flags.join(", ")}
-                </div>
-              )}
-
               <div className="table-wrapper">
                 <table className="evaluation-table">
                   <thead>
                     <tr>
                       <th>Metric (Weight)</th>
-                      <th>Original AI</th>
+                      <th>Score</th>
                       <th>Rationale & Confidence</th>
                       {isAdmin && <th>Accept AI</th>}
-                      <th>Effective Score</th>
+                      {isAdmin && <th>Admin score</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -762,13 +802,16 @@ function IdeaDetails() {
                           </td>
                           <td>
                             <span className="ai-score">{aiItem.score ?? "—"} / 5</span>
+                            {effItem.score != null && aiItem.score != null && effItem.score !== aiItem.score && (
+                              <BadgeCheck size={15} aria-label="Admin override" title="Admin override" style={{ marginLeft: "6px", verticalAlign: "middle", color: "#9a3412" }} />
+                            )}
                           </td>
                           <td>
                             <div style={{ fontSize: "13px", lineHeight: 1.45 }}>
-                              {effItem.rationale || aiItem.rationale || "—"}
+                              {aiItem.rationale || "—"}
                             </div>
                             <small className="muted-text">
-                              Confidence: {effItem.confidence || aiItem.confidence || "—"}
+                              Confidence: {aiItem.confidence || "—"}
                             </small>
                           </td>
                           {isAdmin && (
@@ -791,8 +834,8 @@ function IdeaDetails() {
                               />
                             </td>
                           )}
-                          <td>
-                            {isAdmin ? (
+                          {isAdmin && (
+                            <td>
                               <input
                                 className="score-input"
                                 type="number"
@@ -809,14 +852,12 @@ function IdeaDetails() {
                                 onChange={(e) =>
                                   setOverrideScores((prev) => ({
                                     ...prev,
-                                    [key]: e.target.value,
+                                    [key]: String(Math.max(1, Math.min(5, Number(e.target.value) || 1))),
                                   }))
                                 }
                               />
-                            ) : (
-                              <span>{effItem.score ?? "—"} / 5</span>
-                            )}
-                          </td>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -825,11 +866,9 @@ function IdeaDetails() {
                     <tr>
                       <th>Weighted Overall</th>
                       <th>{latestAiOverall ?? "—"} / 5</th>
-                      <th>Recommendation: {latestEv.recommendation}</th>
+                      <th></th>
                       {isAdmin && <th></th>}
-                      <th>
-                        {isAdmin ? previewOverall ?? effectiveOverall : effectiveOverall} / 5
-                      </th>
+                      {isAdmin && <th>{previewOverall ?? latestEv.overall} / 5</th>}
                     </tr>
                   </tfoot>
                 </table>
@@ -857,12 +896,12 @@ function IdeaDetails() {
                     onClick={handleSaveOverrides}
                   >
                     <Save size={16} />
-                    Save Score Overrides
+                    Save Final Scores
                   </button>
                 </div>
               )}
 
-              {latestEv.suggestions && (
+              {Object.keys(latestEv.suggestions || {}).length > 0 && (
                 <div className="recommendations-section">
                   <h3>AI Improvement Insights</h3>
                   {latestEv.suggestions.mvp_scope && (
@@ -908,214 +947,6 @@ function IdeaDetails() {
       )}
 
       {/* OVERLAPS & MERGES */}
-      {activeTab === "Overlaps & Merges" && (
-        <section className="content-card">
-          <div className="section-header">
-            <h2>Overlaps & Merge Proposals</h2>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy}
-              onClick={() =>
-                runAction(() => checkOverlaps(idea.id), "Overlap check completed!")
-              }
-            >
-              <GitMerge size={15} />
-              Run Overlap Check
-            </button>
-          </div>
-
-          <h3>Related Ideas ({detail.links?.length || 0})</h3>
-          {!detail.links?.length ? (
-            <p className="muted-text" style={{ marginTop: "8px", marginBottom: "18px" }}>
-              No overlap links detected yet.
-            </p>
-          ) : (
-            <div style={{ marginTop: "10px", marginBottom: "22px" }}>
-              {detail.links.map((link, idx) => (
-                <div key={idx} className="version-item">
-                  <div className="section-header" style={{ marginBottom: "6px" }}>
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() =>
-                        navigate(
-                          `/${isAdmin ? "admin" : "user"}/ideas/${encodeURIComponent(link.other)}`
-                        )
-                      }
-                    >
-                      {link.other}
-                    </button>
-                    <span className="status-badge">{link.relation}</span>
-                  </div>
-                  <p>{link.explanation}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <h3>Merge Proposals ({detail.merge_proposals?.length || 0})</h3>
-          {!detail.merge_proposals?.length ? (
-            <p className="muted-text" style={{ marginTop: "8px" }}>
-              No merge proposals involving this idea.
-            </p>
-          ) : (
-            <div style={{ marginTop: "10px" }}>
-              {detail.merge_proposals.map((mp) => (
-                <div key={mp.id} className="version-item">
-                  <div className="section-header" style={{ marginBottom: "8px" }}>
-                    <strong>
-                      Proposal #{mp.id}: {mp.parent_title}
-                    </strong>
-                    <span className="status-badge">{mp.status}</span>
-                  </div>
-                  <p>
-                    <strong>Ideas:</strong> {(mp.children || []).join(", ")}
-                  </p>
-                  <p>{mp.why}</p>
-                  {isAdmin && mp.status === "proposed" && (
-                    <div className="form-actions" style={{ marginTop: "12px", paddingTop: "10px" }}>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy}
-                        onClick={() =>
-                          runAction(
-                            () => rejectMerge(mp.id, actor, backendRole),
-                            "Merge proposal rejected."
-                          )
-                        }
-                      >
-                        Reject Merge
-                      </button>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={busy}
-                        onClick={() =>
-                          runAction(
-                            () => acceptMerge(mp.id, actor, backendRole),
-                            (r) => `Merged into initiative ${r?.initiative?.id || ""}!`
-                          )
-                        }
-                      >
-                        Accept Merge
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* DISCUSSION */}
-      {activeTab === "Discussion" && (
-        <section className="content-card">
-          <div className="section-header">
-            <h2>Discussion Thread ({detail.comments?.length || 0})</h2>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy}
-              onClick={handleGenerateSummary}
-            >
-              <Sparkles size={15} />
-              AI Discussion Summary
-            </button>
-          </div>
-
-          {discussionSummary && (
-            <div className="recommendations-section" style={{ marginTop: 0, marginBottom: "20px" }}>
-              <h3>AI Committee Summary (Advisory)</h3>
-              <p style={{ marginBottom: "10px" }}>
-                <strong>TL;DR:</strong> {discussionSummary.tldr}
-              </p>
-              <p style={{ marginBottom: "10px" }}>
-                <strong>Suggested Decision:</strong> {discussionSummary.suggested_decision} —{" "}
-                {discussionSummary.decision_rationale}
-              </p>
-              {discussionSummary.consensus?.length > 0 && (
-                <>
-                  <strong>Consensus:</strong>
-                  <ul>
-                    {discussionSummary.consensus.map((c, i) => (
-                      <li key={i}>{c}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {discussionSummary.open_questions?.length > 0 && (
-                <>
-                  <strong>Open Questions:</strong>
-                  <ul>
-                    {discussionSummary.open_questions.map((q, i) => (
-                      <li key={i}>{q}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          )}
-
-          {!detail.comments?.length ? (
-            <p className="muted-text" style={{ marginBottom: "16px" }}>
-              No comments yet. Start the discussion below.
-            </p>
-          ) : (
-            <div style={{ marginBottom: "18px" }}>
-              {detail.comments.map((c) => (
-                <div key={c.id} className="version-item">
-                  <div className="section-header" style={{ marginBottom: "6px" }}>
-                    <strong>
-                      {c.author} <span className="muted-text">({c.role})</span>
-                    </strong>
-                    <small className="muted-text">{formatDate(c.at)}</small>
-                  </div>
-                  <p style={{ color: "#1e293b" }}>{c.body}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="field">
-            <label htmlFor="newComment">Add a Comment</label>
-            <textarea
-              id="newComment"
-              rows={3}
-              placeholder="Write feedback, questions, or review notes..."
-              value={commentBody}
-              onChange={(e) => setCommentBody(e.target.value)}
-            />
-          </div>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy || !commentBody.trim()}
-              onClick={async () => {
-                const res = await runAction(
-                  () =>
-                    addComment(idea.id, {
-                      actor,
-                      role: backendRole,
-                      body: commentBody.trim(),
-                    }),
-                  "Comment posted!"
-                );
-                if (res) {
-                  setCommentBody("");
-                }
-              }}
-            >
-              <MessageSquare size={15} />
-              Post Comment
-            </button>
-          </div>
-        </section>
-      )}
-
       {/* EXECUTION */}
       {activeTab === "Execution" && (
         <section className="content-card">
@@ -1143,6 +974,11 @@ function IdeaDetails() {
               </button>
             )}
           </div>
+
+          {["Approved", "In Progress", "Delivered"].includes(idea.status) && (
+            <p>Current stage: {detail.implementation_progress?.stage || "Not set"}</p>
+          )}
+
 
           {idea.status === "Approved" && isAdmin && (
             <div className="version-item" style={{ marginBottom: "20px" }}>
@@ -1340,147 +1176,47 @@ function IdeaDetails() {
         </section>
       )}
 
-      {/* VERSION HISTORY */}
-      {activeTab === "Version History" && (
+      {idea.id.startsWith("COLLAB-") && (isAdmin || isContributor) && (
         <section className="content-card">
-          <div className="section-header">
-            <h2>Version History</h2>
-          </div>
-
-          {[...(detail.versions || [])].reverse().map((v) => (
-            <details key={v.version} className="version-item" open={v.is_current}>
-              <summary>
-                Version v{v.version} — {v.source} ({v.status})
-                {v.is_current ? " [Current]" : ""}
-                {v.overall_score !== null ? ` | Score: ${v.overall_score} / 5` : ""}
-              </summary>
-              <p>
-                Created by {v.created_by} on {formatDate(v.created_at)}
-              </p>
-              <p>
-                <strong>Summary:</strong> {v.change_summary}
-              </p>
-              <div className="history-field">
-                <strong>Title</strong>
-                <p>{v.title}</p>
-              </div>
-              <div className="history-field">
-                <strong>Description</strong>
-                <p>{v.description}</p>
-              </div>
-              <div className="history-field">
-                <strong>Expected Impact</strong>
-                <p>{v.expected_impact || "Not provided"}</p>
-              </div>
-            </details>
-          ))}
-        </section>
-      )}
-
-      {/* AUDIT TRAIL */}
-      {activeTab === "Audit Trail" && (
-        <section className="content-card">
-          <div className="section-header">
-            <h2>Audit Trail & Score History</h2>
-          </div>
-
-          {detail.score_history?.length > 0 && (
-            <div style={{ marginBottom: "18px" }}>
-              <h3 style={{ marginBottom: "8px" }}>Score Progression</h3>
-              <div className="table-actions" style={{ flexWrap: "wrap" }}>
-                {detail.score_history.map((s) => (
-                  <span key={s.version} className="status-badge">
-                    Eval #{s.version} ({s.trigger}): {s.overall} / 5
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {[...(detail.audit_trail || [])].reverse().map((entry, idx) => (
-            <div key={idx} className="version-item">
-              <div className="section-header" style={{ marginBottom: "4px" }}>
-                <strong>
-                  {entry.action} <span className="muted-text">by {entry.actor}</span>
-                </strong>
-                <small className="muted-text">{formatDate(entry.at)}</small>
-              </div>
-              {entry.detail && Object.keys(entry.detail).length > 0 && (
-                <p>{JSON.stringify(entry.detail)}</p>
-              )}
-            </div>
-          ))}
+          <div className="section-header"><h2>Shared Activity Log</h2></div>
+          <ul className="collab-invitations">
+            {[...(detail.audit_trail || [])].reverse().map((event, index) => (
+              <li key={`${event.at}-${index}`}>
+                <strong>{event.action.replaceAll("_", " ")}</strong>
+                <span>{event.actor} ? {formatDate(event.at)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       {/* ADMIN DECISION PANEL */}
-      {isAdmin && (
+      {activeTab === "Review" && isAdmin && ["Submitted", "Re-submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
         <section className="content-card">
           <div className="section-header">
-            <h2>Committee & Reviewer Actions</h2>
-          </div>
-
-          <div className="form-grid" style={{ marginBottom: "16px" }}>
-            <div className="field">
-              <label htmlFor="reviewerAssign">Assign Reviewer</label>
-              <div className="table-actions">
-                <input
-                  id="reviewerAssign"
-                  value={reviewerInput}
-                  onChange={(e) => setReviewerInput(e.target.value)}
-                  placeholder="Reviewer name or email"
-                />
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={busy || !reviewerInput.trim()}
-                  onClick={() =>
-                    runAction(
-                      () =>
-                        assignReviewer(idea.id, {
-                          reviewer: reviewerInput.trim(),
-                          actor,
-                          role: backendRole,
-                        }),
-                      "Reviewer assigned!"
-                    )
-                  }
-                >
-                  Assign
-                </button>
-              </div>
-            </div>
+            <h2>Admin Decision</h2>
           </div>
 
           <div className="field">
-            <label htmlFor="decisionFeedback">Decision Reason / Justification</label>
+            <label htmlFor="decisionFeedback">Decision Reason / Justification *</label>
             <textarea
               id="decisionFeedback"
               rows={3}
+              required
               value={decisionReason}
-              placeholder="Required when approving, requesting revision, or parking..."
+              placeholder="Required when approving, requesting revision, or rejecting..."
               onChange={(e) => setDecisionReason(e.target.value)}
             />
           </div>
 
           <div className="decision-actions">
-            {idea.status === "Submitted" && (
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => handleTransition("Under Review")}
-              >
-                Start Review
-              </button>
-            )}
 
-            {["Submitted", "Under Review"].includes(idea.status) && (
+            {["Submitted", "Re-submitted", "Under Review"].includes(idea.status) && (
               <>
                 <button
                   type="button"
                   className="decision-button approve"
-                  disabled={busy}
+                  disabled={busy || !hasReviewedEvaluation}
                   onClick={() => handleTransition("Approved")}
                 >
                   Approve
@@ -1488,7 +1224,7 @@ function IdeaDetails() {
                 <button
                   type="button"
                   className="decision-button revision"
-                  disabled={busy}
+                  disabled={busy || !hasReviewedEvaluation}
                   onClick={() => handleTransition("Needs Revision")}
                 >
                   Request Revision
@@ -1496,33 +1232,30 @@ function IdeaDetails() {
               </>
             )}
 
-            {["Submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
+            {["Submitted", "Re-submitted", "Under Review", "Needs Revision"].includes(idea.status) && (
               <button
                 type="button"
-                className="decision-button hold"
-                disabled={busy}
-                onClick={() => handleTransition("Parked")}
+                className="decision-button reject"
+                disabled={busy || !hasReviewedEvaluation}
+                onClick={() => handleTransition("Rejected")}
               >
-                Put On Hold (Park)
+                Reject Idea
               </button>
             )}
 
-            {idea.status === "Parked" && (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={busy}
-                onClick={() => handleTransition("Under Review")}
-              >
-                Reopen for Review
-              </button>
+            {!hasReviewedEvaluation && (
+              <p className="muted-text review-score-required">
+                Final scores saved for {reviewedCriteriaCount} of {scoredCriteria.length} criteria. Save all final scores before making a decision.
+              </p>
             )}
+
           </div>
         </section>
       )}
 
       {showDeleteModal && (
         <DeleteConfirmation
+          busy={busy}
           idea={idea}
           onConfirm={handleDelete}
           onCancel={() => !busy && setShowDeleteModal(false)}

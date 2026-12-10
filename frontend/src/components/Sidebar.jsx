@@ -3,16 +3,11 @@ import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
   Lightbulb,
-  CheckCircle,
-  XCircle,
   Users,
-  Clock,
-  ChartNoAxesCombined,
   Bot,
   Trophy,
-  Bell,
-  ClipboardCheck,
-  History
+  FolderKanban,
+  RefreshCw
 } from "lucide-react";
 
 function Sidebar({ role, isOpen, closeSidebar }) {
@@ -29,9 +24,14 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: Lightbulb
     },
     {
-      name: "Progress Tracking",
-      path: "/user/progress",
-      icon: ChartNoAxesCombined
+      name: "Re-submitted Ideas",
+      path: "/user/resubmitted",
+      icon: RefreshCw
+    },
+    {
+      name: "Collabs",
+      path: "/user/collaborations",
+      icon: Users
     },
     {
       name: "AI Chatbot",
@@ -42,11 +42,6 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       name: "Leaderboard",
       path: "/user/leaderboard",
       icon: Trophy
-    },
-    {
-      name: "Notifications",
-      path: "/user/notifications",
-      icon: Bell
     }
     
   ];
@@ -63,59 +58,24 @@ function Sidebar({ role, isOpen, closeSidebar }) {
       icon: Lightbulb
     },
     {
-      name: "Pending Reviews",
-      path: "/admin/pending-reviews",
-      icon: ClipboardCheck
-    },
-    {
-      name: "Approved Ideas",
-      path: "/admin/approved",
-      icon: CheckCircle
-    },
-    {
-      name: "Rejected Ideas",
-      path: "/admin/rejected",
-      icon: XCircle
-    },
-    {
-      name: "Collaborations",
+      name: "Collabs",
       path: "/admin/collaborations",
       icon: Users
     },
     {
-      name: "On Hold",
-      path: "/admin/on-hold",
-      icon: Clock
-    },
-    {
-      name: "Implementation",
-      path: "/admin/progress",
-      icon: ChartNoAxesCombined
-    },
-    {
-      name: "Business Impact",
-      path: "/admin/business-impact",
-      icon: ChartNoAxesCombined
-    },
-    {
-      name: "People & Projects",
+      name: "Users",
       path: "/admin/users",
       icon: Users
+    },
+    {
+      name: "Projects",
+      path: "/admin/projects",
+      icon: FolderKanban
     },
     {
       name: "Leaderboard",
       path: "/admin/leaderboard",
       icon: Trophy
-    },
-    {
-      name: "Notifications",
-      path: "/admin/notifications",
-      icon: Bell
-    },
-    {
-      name: "Audit Trail",
-      path: "/admin/audit",
-      icon: History
     }
   ];
 
