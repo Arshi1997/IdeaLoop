@@ -21,7 +21,7 @@
 .brand-wordmark-letter,
 .brand-wordmark-top,
 .brand-wordmark-bottom {
-  color: #b4232f;
+  color: var(--primary-color);
 }
 
 .brand-wordmark-top {

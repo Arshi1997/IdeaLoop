@@ -16,9 +16,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #ffffff;
-  color: #1e293b;
-  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
   border-left: 4px solid;
   padding: 16px;
   border-radius: 8px;
@@ -36,19 +36,19 @@
 }
 
 .toast-info {
-  border-left-color: #e88543;
+  border-left-color: #7756a4;
 }
 
 .toast-success .toast-icon {
-  color: #16a34a;
+  color: var(--secondary-text);
 }
 
 .toast-error .toast-icon {
-  color: #dc2626;
+  color: var(--text-muted);
 }
 
 .toast-info .toast-icon {
-  color: #d87332;
+  color: var(--primary-color);
 }
 
 .toast-icon {
@@ -71,13 +71,13 @@
   justify-content: center;
   background: transparent;
   border: none;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   padding: 4px;
 }
 
 .toast-close:hover {
-  color: #1e293b;
+  color: var(--text-color);
 }
 
 @keyframes toastSlideIn {

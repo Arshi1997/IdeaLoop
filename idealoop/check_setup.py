@@ -61,8 +61,8 @@ def check_config():
 
     w = config.WEIGHTS
     total = sum(w.values())
-    check("Rubric weights sum to 1.0", math.isclose(total, 1.0, abs_tol=1e-6), f"sum={total:.4f}")
-    check("Rubric weights all positive", all(v > 0 for v in w.values()))
+    check("Evaluation weights sum to 1.0", math.isclose(total, 1.0, abs_tol=1e-6), f"sum={total:.4f}")
+    check("Evaluation weights all positive", all(v > 0 for v in w.values()))
 
     if config.PROVIDER == "gemini":
         check("Gemini thinking level valid", config.GEMINI_THINKING_LEVEL in {"minimal", "low", "medium", "high"},

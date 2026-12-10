@@ -621,7 +621,7 @@ function IdeaDetails() {
       {activeTab === "Review" && (
         <section className="content-card">
           <div className="section-header">
-            <h2>Evaluation & Rubric (1–5 Scale)</h2>
+            <h2>Evaluation Results</h2>
           </div>
 
           {!latestEv ? (
@@ -634,7 +634,7 @@ function IdeaDetails() {
                 <table className="evaluation-table">
                   <thead>
                     <tr>
-                      <th>Metric (Weight)</th>
+                      <th>Metric</th>
                       <th>Score</th>
                       <th>Rationale & Confidence</th>
                       {isAdmin && <th>Accept AI</th>}
@@ -642,7 +642,7 @@ function IdeaDetails() {
                     </tr>
                   </thead>
                   <tbody>
-                    {evaluationMetrics.map(({ key, label, weight }) => {
+                    {evaluationMetrics.map(({ key, label }) => {
                       const aiItem = latestEv.ai_scores?.[key] || {};
                       const effItem = latestEv.scores?.[key] || {};
                       const isAccepted = accepted[key] ?? true;
@@ -651,14 +651,11 @@ function IdeaDetails() {
                         <tr key={key}>
                           <td>
                             <strong>{label}</strong>
-                            <div className="muted-text">
-                              {Math.round((latestEv.weights?.[key] ?? weight) * 100)}%
-                            </div>
                           </td>
                           <td>
                             <span className="ai-score">{aiItem.score ?? "—"} / 5</span>
                             {effItem.score != null && aiItem.score != null && effItem.score !== aiItem.score && (
-                              <BadgeCheck size={15} aria-label="Admin override" title="Admin override" style={{ marginLeft: "6px", verticalAlign: "middle", color: "#9a3412" }} />
+                              <BadgeCheck size={15} aria-label="Admin override" title="Admin override" style={{ marginLeft: "6px", verticalAlign: "middle", color: "var(--primary-color)" }} />
                             )}
                           </td>
                           <td>
@@ -719,7 +716,7 @@ function IdeaDetails() {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <th>Weighted Overall</th>
+                      <th>Overall Score</th>
                       <th>{latestAiOverall ?? "—"} / 5</th>
                       <th></th>
                       {isAdmin && <th></th>}
@@ -995,7 +992,7 @@ function IdeaDetails() {
                     <strong>{u.author}</strong>
                     <small className="muted-text">{formatDate(u.at)}</small>
                   </div>
-                  <p style={{ color: "#1e293b" }}>{u.body}</p>
+                  <p>{u.body}</p>
                 </div>
               ))}
               <div className="field" style={{ marginTop: "12px" }}>

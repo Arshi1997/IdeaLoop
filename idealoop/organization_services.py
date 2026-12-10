@@ -2,9 +2,14 @@
 
 from uuid import uuid4
 
-from .db import Project, User, allocate_user_id
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from .db import Idea, IdeaUsage, Project, User, allocate_user_id
 from .security import hash_password, verify_password
 from .services import WorkflowError
+
+USAGE_STATUSES = ("Approved", "In Progress", "Delivered")
 
 
 def _require_admin(db, actor, role):
@@ -100,6 +105,75 @@ def delete_user(db, user_id, actor, role):
 def list_projects(db, actor, role):
     _require_admin(db, actor, role)
     return [_project_view(project) for project in db.list_projects()]
+
+
+def _idea_usage_view(idea, project_ids, organization):
+    return {
+        "id": idea.id,
+        "title": idea.title,
+        "status": idea.status,
+        "project_ids": project_ids,
+        "organization": organization,
+    }
+
+
+def list_idea_usage(db, actor, role):
+    _require_admin(db, actor, role)
+    project_ids = {project.id for project in db.list_projects()}
+    records = (
+        db.query(Idea, IdeaUsage)
+        .outerjoin(IdeaUsage, IdeaUsage.idea_id == Idea.id)
+        .filter(Idea.status.in_(USAGE_STATUSES))
+        .order_by(Idea.created_at.desc(), Idea.id)
+    )
+    return [
+        _idea_usage_view(idea, [key for key in usage.project_ids if key in project_ids], usage.organization)
+        if usage else _idea_usage_view(idea, [], "")
+        for idea, usage in records
+    ]
+
+
+def update_idea_usage(db, idea_id, actor, role, project_ids, organization):
+    _require_admin(db, actor, role)
+    idea = db.get(Idea, idea_id)
+    if not idea:
+        raise LookupError("Idea not found.")
+    if idea.status not in USAGE_STATUSES:
+        raise WorkflowError("Usage can only be recorded for approved ideas.")
+    available = {project.id for project in db.list_projects()}
+    if not available.issuperset(project_ids):
+        raise WorkflowError("A selected project is no longer available. Refresh the page and try again.")
+    values = {"project_ids": list(dict.fromkeys(project_ids)), "organization": organization.strip()}
+    _save_idea_usage(db, idea_id, values)
+    return _idea_usage_view(idea, **values)
+
+
+def _save_idea_usage(db, idea_id, values):
+    insert = {"sqlite": sqlite_insert, "postgresql": postgres_insert}[db.get_bind().dialect.name]
+    statement = insert(IdeaUsage).values(idea_id=idea_id, **values)
+    db.execute(statement.on_conflict_do_update(index_elements=[IdeaUsage.idea_id], set_=values))
+
+
+def add_project_ideas(db, project_id, actor, role, idea_ids):
+    _require_admin(db, actor, role)
+    if not db.get(Project, project_id):
+        raise LookupError("Project not found.")
+    ideas = (
+        db.query(Idea).filter(Idea.id.in_(idea_ids), Idea.status.in_(USAGE_STATUSES))
+        .order_by(Idea.id).with_for_update().all()
+    )
+    if len(ideas) != len(set(idea_ids)):
+        raise WorkflowError("One or more selected ideas are no longer approved. Refresh and try again.")
+    updated = []
+    for idea in ideas:
+        usage = db.get(IdeaUsage, idea.id)
+        values = {
+            "project_ids": list(dict.fromkeys([*(usage.project_ids if usage else []), project_id])),
+            "organization": usage.organization if usage else "",
+        }
+        _save_idea_usage(db, idea.id, values)
+        updated.append(_idea_usage_view(idea, **values))
+    return updated
 
 
 def create_project(db, actor, role, name):

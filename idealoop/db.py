@@ -77,6 +77,13 @@ class Project(Base):
     created_at = Column(DateTime(timezone=True), default=now)
 
 
+class IdeaUsage(Base):
+    __tablename__ = "il_idea_usage"
+    idea_id = Column(String, ForeignKey("il_idea.id", ondelete="CASCADE"), primary_key=True)
+    project_ids = Column(JSON, nullable=False)
+    organization = Column(String(100), nullable=False)
+
+
 class ImplementationProgress(Base):
     __tablename__ = "il_implementation_progress"
     __table_args__ = (

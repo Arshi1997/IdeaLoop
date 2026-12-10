@@ -12,7 +12,7 @@
 .delete-modal {
   width: 100%;
   max-width: 440px;
-  background: #ffffff;
+  background: var(--surface);
   border-radius: 12px;
   padding: 26px;
   box-shadow: 0 15px 40px rgba(0, 0, 0, 0.18);
@@ -32,14 +32,14 @@
   width: 50px;
   height: 50px;
   border-radius: 50%;
-  background: #fee2e2;
-  color: #dc2626;
+  background: var(--danger-surface);
+  color: var(--text-muted);
 }
 
 .modal-close-button {
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
@@ -50,7 +50,7 @@
 
 .delete-modal p {
   font-size: 14px;
-  color: #64748b;
+  color: var(--text-muted);
   line-height: 1.6;
 }
 
@@ -58,8 +58,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-surface);
+  border: 1px solid var(--border-color);
   padding: 14px;
   margin: 16px 0;
   border-radius: 6px;
@@ -68,12 +68,12 @@
 
 .delete-idea-info strong {
   font-size: 14px;
-  color: #1e293b;
+  color: var(--text-color);
 }
 
 .delete-idea-info span {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .delete-modal-actions {

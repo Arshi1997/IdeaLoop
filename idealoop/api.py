@@ -3,7 +3,7 @@
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 
-from . import controllers
+from . import controllers, organization_services
 from . import services as s
 from .request_schemas import (
     Actor,
@@ -15,6 +15,8 @@ from .request_schemas import (
     CommentIn,
     FormSuggestionsIn,
     IdeaIn,
+    IdeaUsageIn,
+    IdeaUsageOut,
     JoinIn,
     ImpactIn,
     ImplementationProgressIn,
@@ -26,6 +28,7 @@ from .request_schemas import (
     TransitionIn,
     UpdateIn,
     ProjectOut,
+    ProjectIdeasIn,
     ProjectWriteIn,
     UserCreateIn,
     UserOut,
@@ -97,9 +100,25 @@ def projects(actor: str, role: Role):
     return controllers.list_projects(actor, role)
 
 
+@router.get("/admin/idea-usage", response_model=list[IdeaUsageOut])
+def idea_usage(actor: str, role: Role):
+    return call(organization_services.list_idea_usage, actor, role)
+
+
+@router.put("/admin/idea-usage/{idea_id}", response_model=IdeaUsageOut)
+def update_idea_usage(idea_id: str, body: IdeaUsageIn):
+    return call(organization_services.update_idea_usage, idea_id, body.actor, body.role,
+                body.project_ids, body.organization)
+
+
 @router.post("/admin/projects", response_model=ProjectOut)
 def create_project(body: ProjectWriteIn):
     return controllers.create_project(body)
+
+
+@router.post("/admin/projects/{project_id}/ideas", response_model=list[IdeaUsageOut])
+def add_project_ideas(project_id: str, body: ProjectIdeasIn):
+    return call(organization_services.add_project_ideas, project_id, body.actor, body.role, body.idea_ids)
 
 
 @router.put("/admin/projects/{project_id}", response_model=ProjectOut)

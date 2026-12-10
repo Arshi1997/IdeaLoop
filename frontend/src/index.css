@@ -7,22 +7,65 @@
 
 :root {
   font-family: "Segoe UI", Arial, Helvetica, sans-serif;
-  color: #263548;
-  background-color: #edf3fa;
+  color: var(--text-color);
+  background-color: var(--background-color);
   color-scheme: light;
 
-  --primary-color: #aa4d20;
-  --primary-hover: #8d3d18;
-  --background-color: #edf3fa;
+  --primary-color: #4c2876;
+  --primary-hover: #3a1c5d;
+  --primary-button-fill: var(--primary-color);
+  --primary-button-hover: var(--primary-hover);
+  --background-color: #f5f2fb;
   --text-color: #263548;
   --secondary-text: #526176;
-  --border-color: #d9e2ed;
-  --accent-surface: #ffead9;
-  --panel-surface: #f8fafd;
-  --white: #ffffff;
+  --border-color: #e5ddef;
+  --accent-surface: #e0cef3;
+  --panel-surface: #faf8fd;
+  --surface: #ffffff;
+  --surface-muted: #f2eef8;
+  --surface-hover: #eaddf6;
+  --accent-border: #c2a4e1;
+  --control-border: #d7cce4;
+  --text-muted: #64748b;
+  --success-text: #166534;
+  --success-surface: #dcfce7;
+  --danger-text: #b4232f;
+  --danger-surface: #fee2e2;
+  --warning-text: #92400e;
+  --warning-surface: #fef3c7;
+  --info-text: #1d4ed8;
+  --info-surface: #dbeafe;
 }
 
-::selection { background:#f9d7b8; color:#573b28; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary-color: #c6a4fa;
+  --primary-hover: #ddc6ff;
+  --primary-button-fill: #7045a3;
+  --primary-button-hover: #8151b8;
+  --background-color: #15101e;
+  --text-color: #f1eaf9;
+  --secondary-text: #c9bdd8;
+  --border-color: #3b2d49;
+  --accent-surface: #3d2b54;
+  --panel-surface: #20172c;
+  --surface: #251c31;
+  --surface-muted: #2c213a;
+  --surface-hover: #352645;
+  --accent-border: #594373;
+  --control-border: #534461;
+  --text-muted: #b8aac9;
+  --success-text: #86efac;
+  --success-surface: #19372d;
+  --danger-text: #fda4af;
+  --danger-surface: #482330;
+  --warning-text: #fcd68b;
+  --warning-surface: #43311f;
+  --info-text: #a5c4ff;
+  --info-surface: #233253;
+}
+
+::selection { background: var(--accent-border); color: var(--text-color); }
 html { scroll-behavior:smooth; }
 body { color:var(--text-color); background:var(--background-color); -webkit-font-smoothing:antialiased; }
 button:disabled { cursor:not-allowed; opacity:.58; }

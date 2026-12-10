@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Lightbulb, LogOut, Menu } from "lucide-react";
+import { Bell, Lightbulb, LogOut, Menu, Moon, Sun } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import BrandWordmark from "./BrandWordmark";
 import { fetchNotifications } from "../api/idealoopApi";
 import { getUnreadNotificationCount, READ_EVENT } from "../api/notificationState";
+import { saveTheme } from "../theme";
 
 const sessionKeys = ["userId", "name", "email", "role", "department"];
 
 export default function Header({ role, toggleSidebar }) {
   const navigate = useNavigate();
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
+  const nextTheme = theme === "dark" ? "light" : "dark";
+  const themeLabel = `Switch to ${nextTheme} mode`;
   const dialog = useRef(null);
   const cancelButton = useRef(null);
   const signOutButton = useRef(null);
@@ -73,6 +77,13 @@ export default function Header({ role, toggleSidebar }) {
         </Link>
       </div>
       <div className="header-actions">
+        <button type="button" className="header-theme" aria-label={themeLabel} title={themeLabel}
+          onClick={() => {
+            saveTheme(nextTheme);
+            setTheme(nextTheme);
+          }}>
+          {nextTheme === "dark" ? <Moon size={19} aria-hidden="true" /> : <Sun size={19} aria-hidden="true" />}
+        </button>
         <Link className="icon-button header-notifications" aria-label="Notifications" title="Notifications"
           to={`${rolePath}/notifications`}>
           <Bell size={19} aria-hidden="true" />
@@ -80,8 +91,8 @@ export default function Header({ role, toggleSidebar }) {
         </Link>
         <span className="header-username">{displayName}</span>
         <button type="button" className="header-signout" ref={signOutButton}
-          aria-haspopup="dialog" onClick={openConfirmation}>
-          <LogOut size={17} aria-hidden="true" /> Sign out
+          aria-haspopup="dialog" aria-label="Sign out" onClick={openConfirmation}>
+          <LogOut size={17} aria-hidden="true" /> <span>Sign out</span>
         </button>
       </div>
       <dialog className="signout-dialog" ref={dialog} aria-labelledby="signout-title"
