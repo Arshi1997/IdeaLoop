@@ -62,7 +62,7 @@
       "intent": "Strong, unique, well-scoped engineering idea with a measurable target (40%). Shares a department with 007 but must NOT be linked to it.",
       "expect": {
         "overall_min": 3.5,
-        "criterion_min": { "impact": 4 },
+        "criterion_min": { "business_impact": 4 },
         "recommendation_in": ["approve"],
         "no_links": true
       }

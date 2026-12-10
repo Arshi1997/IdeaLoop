@@ -95,6 +95,10 @@ class VersionDecisionIn(Actor):
     reason: str = ""
 
 
+class ArchiveIn(Actor):
+    reason: str = ""
+
+
 # ---------- ideas
 @router.post("/ideas", summary="Submit an idea: duplicate check first, then save + evaluate",
              description="Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
@@ -104,42 +108,44 @@ def submit(body: IdeaIn):
     return call(s.submit_idea, body.model_dump(exclude={"submitter", "run_ai", "confirm_new"}),
                 body.submitter, body.run_ai, confirm_new=body.confirm_new)
 
-
 @router.post("/ideas/{idea_id}/analyse", summary="Run or retry the AI analysis (overlaps + evaluation + suggested v2)")
 def analyse(idea_id: str):
     return call(s.analyse_idea, idea_id)
-
 
 @router.get("/ai-pending", summary="Ideas saved without an AI evaluation (AI was unavailable)")
 def ai_pending():
     return call(s.ideas_pending_ai)
 
-
 @router.post("/ideas/{idea_id}/join", summary="Join an existing idea as a contributor instead of submitting a duplicate")
 def join(idea_id: str, body: JoinIn):
     return call(s.join_existing_idea, idea_id, body.actor, body.note)
-
 
 @router.get("/ideas")
 def list_ideas(status: str = ""):
     return call(s.list_ideas_summary, status)
 
-
-@router.delete("/ideas/{idea_id}", summary="Delete an idea and its related records")
+@router.delete("/ideas/{idea_id}", summary="Archive an idea (nothing is deleted; it can be restored)")
 def delete_idea(idea_id: str, actor: str, role: Role = "employee"):
     return call(s.delete_idea, idea_id, actor, role)
 
+
+@router.post("/ideas/{idea_id}/archive", summary="Archive an idea with a reason; all versions and history are kept")
+def archive(idea_id: str, body: ArchiveIn):
+    return call(s.archive_idea, idea_id, body.actor, body.role, body.reason)
+
+
+@router.post("/ideas/{idea_id}/restore", summary="Restore an archived idea to its previous status")
+def restore(idea_id: str, body: Actor):
+    return call(s.restore_idea, idea_id, body.actor, body.role)
 
 @router.get("/ideas/{idea_id}", summary="Everything about one idea, including the audit trail")
 def get_idea(idea_id: str):
     return call(s.idea_detail, idea_id)
 
-
 @router.get("/similar", summary="Live 'similar ideas exist' check while typing (no LLM)")
 def similar(text: str):
     hits = call(s.similar_while_typing, text)
     return {"message": f"{len(hits)} similar idea(s) exist" if hits else "No similar ideas", "matches": hits}
-
 
 # ---------- AI playbooks
 @router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea + improve-idea")

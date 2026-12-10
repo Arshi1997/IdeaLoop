@@ -26,9 +26,13 @@ class WorkflowError(ValueError):
 FALLBACK_DUPLICATE_SIMILARITY = 0.2
 
 # Which detect-overlaps relations mean "this idea already exists" (warn + offer Join).
-# Other LINK_RELATIONS (subset, complementary, ...) are returned as "related": shown as context,
-# never blocking. Add "subset" here if you also want to warn when the new idea is part of an existing one.
+# Other LINK_RELATIONS (complementary) are returned as "related": shown as context, never blocking.
 DUPLICATE_RELATIONS = {"duplicate", "subset"}
+
+# Nothing is ever deleted. Ideas are archived (status "Archived") and can be restored; replaced AI
+# overlap links are kept with source "ai-superseded". Closed ideas are left out of duplicate checks.
+CLOSED_STATUSES = {"Merged", "Archived"}
+ACTIVE_LINK_SOURCES = {"ai", "reviewer"}
 
 
 @contextmanager
@@ -83,7 +87,7 @@ def next_id(db, prefix="IDEA") -> str:
 
 def similar_while_typing(db, text: str, k: int = SIMILAR_TOP_K) -> list[dict]:
     """Stage 1 only (fast, no LLM): powers the '3 similar ideas exist' hint while the user types."""
-    open_ideas = [i for i in all_ideas(db) if i["status"] != "Merged"]
+    open_ideas = [i for i in all_ideas(db) if i["status"] not in CLOSED_STATUSES]
     hits = similarity.rank(text, open_ideas, k=k, min_score=0.15)
     return [{"id": h["id"], "title": h["title"], "status": h["status"], "similarity": h["similarity"]} for h in hits]
 
@@ -94,7 +98,7 @@ def check_duplicates(db, data: dict) -> dict:
     draft = {"id": "NEW", "title": data["title"], "department": data.get("department"),
              "description": data["description"], "expected_impact": data.get("expected_impact"),
              "status": "Draft", "version": 1}
-    pool = [i for i in all_ideas(db) if i["status"] != "Merged"]
+    pool = [i for i in all_ideas(db) if i["status"] not in CLOSED_STATUSES]
     cands = similarity.rank(similarity.idea_text(draft), pool, k=SIMILAR_TOP_K)
     if not cands:
         return {"matches": [], "related": [], "candidates": [], "ai_available": True}
@@ -208,8 +212,20 @@ def join_existing_idea(db, idea_id: str, user: str, note: str = "") -> dict:
     return idea_dict(idea)
 
 
+# Value gate: an idea with low business impact AND low strategic fit never ranks above "weak",
+# however cheap or easy it is. Shown to users via evaluation_view()["value_gate_applied"].
+VALUE_GATE_CAP = 2.5
+
+
+def value_gate_applies(scores: dict) -> bool:
+    return scores["business_impact"]["score"] <= 2 and scores["strategic_alignment"]["score"] <= 2
+
+
 def weighted_overall(scores: dict) -> float:
-    return round(sum(WEIGHTS[c] * scores[c]["score"] for c in CRITERIA) / sum(WEIGHTS.values()), 2)
+    raw = sum(WEIGHTS[c] * scores[c]["score"] for c in CRITERIA) / sum(WEIGHTS.values())
+    if value_gate_applies(scores):
+        raw = min(raw, VALUE_GATE_CAP)
+    return round(raw, 2)
 
 
 def latest_evaluation(db, idea_id) -> Evaluation | None:
@@ -244,8 +260,9 @@ def evaluate_and_save(db, idea_id: str, trigger: str, actor: str) -> Evaluation:
 def evaluation_view(ev: Evaluation) -> dict:
     return {"evaluation_id": ev.id, "version": ev.version, "trigger": ev.trigger, "overall": ev.overall,
             "scores": ev.effective_scores, "ai_scores": ev.scores, "recommendation": ev.recommendation,
-            "risk_flags": ev.risk_flags, "suggestions": ev.suggestions, "weights": WEIGHTS}
-
+            "risk_flags": ev.risk_flags, "suggestions": ev.suggestions, "weights": WEIGHTS,
+            "value_gate_applied": value_gate_applies(ev.effective_scores),   # UI: "Capped at 2.5: low impact and fit"
+            "value_gate_cap": VALUE_GATE_CAP}
 
 def refine_idea(db, idea_id: str, revision: dict, author: str) -> dict:
     """A contributor's own edit, saved as a new accepted version, then rescored.
@@ -293,7 +310,7 @@ def override_score(db, idea_id: str, criterion: str, new_score: int, reason: str
 def detect_and_save(db, idea_id: str, actor: str) -> dict:
     """Stage 1 similarity -> stage 2 detect-overlaps playbook. Saves links and any merge proposal."""
     idea = _get(db, idea_id)
-    pool = [i for i in all_ideas(db) if i["status"] != "Merged" and i["id"] != idea.parent_id]
+    pool = [i for i in all_ideas(db) if i["status"] not in CLOSED_STATUSES and i["id"] != idea.parent_id]
     cands = similarity.rank(similarity.idea_text(idea_dict(idea)), pool, k=SIMILAR_TOP_K, exclude_id=idea_id)
     if not cands:
         return {"candidates": [], "pairs": [], "merge_proposal": None}
@@ -305,7 +322,9 @@ def detect_and_save(db, idea_id: str, actor: str) -> dict:
     pairs = [p for p in report.pairs if p.id in cand_ids]
     for p in pairs:
         a, b = sorted([idea_id, p.id])
-        db.query(IdeaLink).filter_by(idea_a=a, idea_b=b, source="ai").delete()
+        # keep the previous AI verdict as history instead of deleting it
+        db.query(IdeaLink).filter_by(idea_a=a, idea_b=b, source="ai").update(
+            {"source": "ai-superseded"}, synchronize_session=False)
         db.add(IdeaLink(idea_a=a, idea_b=b, relation=p.relation, explanation=p.explanation, source="ai"))
     linked = [p.id for p in pairs if p.relation in LINK_RELATIONS]
     proposal_out = None
@@ -383,12 +402,14 @@ TRANSITIONS = {
     "In Progress": {"Delivered"},
     "Delivered": set(),
     "Merged": set(),
+    "Archived": set(),          # left only through restore_idea
 }
+ARCHIVABLE = {"Submitted", "Under Review", "Needs Revision", "Parked"}
 MERGEABLE = {"Submitted", "Under Review", "Needs Revision"}
 DECISIONS = {"Approved", "Needs Revision", "Parked"}
 # Moves that have their own endpoint with extra steps, so the generic transition refuses them.
 SPECIAL = {"Merged": "accept a merge proposal", "In Progress": "start execution with an owner",
-           "Submitted": "revise the idea"}
+           "Submitted": "revise the idea", "Archived": "archive the idea"}
 
 
 def _move(db, idea: Idea, to: str, actor: str, reason: str = ""):
@@ -517,7 +538,7 @@ def _impact_row(m: ImpactMetric) -> dict:
 # ---------------------------------------------------------------- 5. views and dashboard
 
 STAGE = {"Submitted": 0, "Under Review": 1, "Needs Revision": 1, "Parked": 1, "Merged": 1,
-         "Approved": 2, "In Progress": 2, "Delivered": 3}
+         "Approved": 2, "In Progress": 2, "Delivered": 3, "Archived": 0}
 
 
 def _idea_summary(db, i: Idea) -> dict:
@@ -553,38 +574,60 @@ def _idea_summary(db, i: Idea) -> dict:
 
 
 def list_ideas_summary(db, status: str = "") -> list[dict]:
-    q = db.query(Idea).order_by(Idea.id)
-    ideas = q.all()
-    if status:
-        ideas = [i for i in ideas if i.status == status]
+    """All ideas, or one status. Archived ideas appear only when asked for (status="Archived")."""
+    ideas = db.query(Idea).order_by(Idea.id).all()
+    ideas = [i for i in ideas if i.status == status] if status else [i for i in ideas if i.status != "Archived"]
     return [_idea_summary(db, i) for i in ideas]
 
 
-def delete_idea(db, idea_id: str, actor: str, role: str) -> dict:
+def archive_idea(db, idea_id: str, actor: str, role: str, reason: str = "") -> dict:
+    """Soft delete. The idea moves to "Archived" and keeps every version, evaluation, comment, link
+    and audit entry. It drops out of lists, duplicate checks and the dashboard, and can be restored."""
     idea = _get(db, idea_id)
-    if role not in {"reviewer", "committee"}:
-        is_owner = actor in (idea.contributors or []) or idea.submitter == actor
-        if not is_owner or idea.status not in EDITABLE_STATUSES:
-            raise PermissionError("You do not have permission to delete this idea.")
-    ev_ids = [e.id for e in db.query(Evaluation.id).filter_by(idea_id=idea_id)]
-    if ev_ids:
-        db.query(ScoreOverride).filter(ScoreOverride.evaluation_id.in_(ev_ids)).delete(synchronize_session=False)
-    for model in (Evaluation, IdeaVersion, Comment, Milestone, StatusUpdate, ImpactMetric, Notification):
-        db.query(model).filter_by(idea_id=idea_id).delete(synchronize_session=False)
-    db.query(IdeaLink).filter((IdeaLink.idea_a == idea_id) | (IdeaLink.idea_b == idea_id)).delete(synchronize_session=False)
-    db.query(Idea).filter_by(parent_id=idea_id).update({"parent_id": None}, synchronize_session=False)
-    for mp in db.query(MergeProposal).filter_by(status="proposed"):
+    if idea.is_initiative:
+        raise WorkflowError("Merged initiatives can't be archived; their original ideas depend on them.")
+    if idea.status not in ARCHIVABLE:
+        raise WorkflowError(f"{idea_id} is {idea.status}; only {sorted(ARCHIVABLE)} ideas can be archived.")
+    is_owner = actor in (idea.contributors or []) or idea.submitter == actor
+    if role not in DECIDER_ROLES and not (is_owner and idea.status in EDITABLE_STATUSES):
+        raise PermissionError("You do not have permission to archive this idea.")
+    for mp in db.query(MergeProposal).filter_by(status="proposed"):   # an archived idea can't be merged
         if idea_id in (mp.child_ids or []):
             remaining = [c for c in mp.child_ids if c != idea_id]
             if len(remaining) < 2:
                 mp.status = "rejected"
             else:
                 mp.child_ids = remaining
-    title = idea.title
-    db.delete(idea)
-    audit(db, idea_id, actor, "deleted", title=title, role=role)
-    db.flush()
-    return {"deleted": idea_id}
+    pending = _open_proposal(db, idea_id)
+    if pending:
+        pending.status = "rejected"
+        audit(db, idea_id, actor, "version_rejected", version=pending.version, reason="idea archived")
+    frm, idea.status = idea.status, "Archived"
+    audit(db, idea_id, actor, "archived", frm=frm, role=role, reason=reason, version=idea.current_version or 1)
+    notify(db, idea_id, f"{idea_id} '{idea.title}' archived by {actor}" + (f" ({reason})" if reason else ""))
+    return idea_dict(idea)
+
+
+def restore_idea(db, idea_id: str, actor: str, role: str) -> dict:
+    """Undo an archive: the idea returns to the status it had before, with all its history."""
+    idea = _get(db, idea_id)
+    if idea.status != "Archived":
+        raise WorkflowError(f"{idea_id} is not archived (now {idea.status}).")
+    is_owner = actor in (idea.contributors or []) or idea.submitter == actor
+    last = (db.query(AuditEvent).filter_by(idea_id=idea_id, action="archived")
+            .order_by(AuditEvent.id.desc()).first())
+    back_to = (last.detail or {}).get("frm", "Submitted") if last else "Submitted"
+    if role not in DECIDER_ROLES and not (is_owner and back_to in EDITABLE_STATUSES):
+        raise PermissionError("You do not have permission to restore this idea.")
+    idea.status = back_to
+    audit(db, idea_id, actor, "restored", to=back_to, role=role, version=idea.current_version or 1)
+    notify(db, idea_id, f"{idea_id} '{idea.title}' restored to {back_to} by {actor}.")
+    return idea_dict(idea)
+
+
+# Old name kept so existing routes keep working; it archives, it never deletes.
+def delete_idea(db, idea_id: str, actor: str, role: str) -> dict:
+    return archive_idea(db, idea_id, actor, role, reason="removed by user")
 
 
 def list_audit_events(db, limit: int = 100) -> list[dict]:
@@ -602,8 +645,8 @@ def chat_with_copilot(message: str) -> dict:
 
 def dashboard(db) -> dict:
     ideas = db.query(Idea).all()
-    subs = [i for i in ideas if not i.is_initiative]
-    tracked = [i for i in ideas if i.status != "Merged"]   # initiatives carry their children forward
+    subs = [i for i in ideas if not i.is_initiative and i.status != "Archived"]
+    tracked = [i for i in ideas if i.status not in CLOSED_STATUSES]   # initiatives carry their children forward
     by_status = {}
     for i in ideas:
         by_status[i.status] = by_status.get(i.status, 0) + 1
@@ -616,7 +659,8 @@ def dashboard(db) -> dict:
     clusters = [{"initiative": p.id, "title": p.title, "status": p.status, "contributors": p.contributors,
                  "children": [c.id for c in ideas if c.parent_id == p.id]} for p in ideas if p.is_initiative]
     links = [{"a": l.idea_a, "b": l.idea_b, "relation": l.relation, "explanation": l.explanation}
-             for l in db.query(IdeaLink).all() if l.relation in LINK_RELATIONS]
+             for l in db.query(IdeaLink).all()
+             if l.relation in LINK_RELATIONS and l.source in ACTIVE_LINK_SOURCES]
     proposals = [{"id": m.id, "children": m.child_ids, "parent_title": m.parent_title}
                  for m in db.query(MergeProposal).filter_by(status="proposed")]
     impact = [_impact_row(m) for m in db.query(ImpactMetric).all()]
@@ -661,7 +705,12 @@ def idea_detail(db, idea_id: str) -> dict:
         "score_history": [{"version": e.version, "trigger": e.trigger, "overall": e.overall} for e in evs],
         "links": [{"other": l.idea_b if l.idea_a == idea_id else l.idea_a, "relation": l.relation,
                    "explanation": l.explanation, "source": l.source}
-                  for l in db.query(IdeaLink).filter((IdeaLink.idea_a == idea_id) | (IdeaLink.idea_b == idea_id))],
+                  for l in db.query(IdeaLink).filter((IdeaLink.idea_a == idea_id) | (IdeaLink.idea_b == idea_id))
+                  if l.source in ACTIVE_LINK_SOURCES and l.relation in LINK_RELATIONS],
+        "link_history": [{"other": l.idea_b if l.idea_a == idea_id else l.idea_a, "relation": l.relation,
+                          "explanation": l.explanation, "source": l.source}
+                         for l in db.query(IdeaLink).filter((IdeaLink.idea_a == idea_id) | (IdeaLink.idea_b == idea_id))
+                         if l.source not in ACTIVE_LINK_SOURCES or l.relation not in LINK_RELATIONS],
         "merge_proposals": [{"id": m.id, "children": m.child_ids, "parent_title": m.parent_title, "why": m.why,
                              "status": m.status} for m in db.query(MergeProposal).all() if idea_id in m.child_ids],
         "comments": [{"id": c.id, "reply_to": c.parent_comment_id, "author": c.author, "role": c.role,
@@ -735,6 +784,9 @@ def propose_version(db, idea, suggestions, playbook_version: str, actor: str = "
     if current.source == "ai" and not force:
         return None
     rev = suggestions.suggested_revision
+    
+    if not getattr(rev, "changes", None):      # the AI said there is nothing to change
+        return None
     new = {"title": rev.title, "description": rev.description, "expected_impact": rev.expected_impact}
     if all((new[f] or "").strip() == (getattr(idea, f) or "").strip() for f in TEXT_FIELDS):
         return None
