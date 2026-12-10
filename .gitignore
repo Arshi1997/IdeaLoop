@@ -43,7 +43,7 @@ __pycache__/
 *$py.class
 *.so
 
-
+package-lock.json
 # Python virtual environments
 .venv/
 venv/
