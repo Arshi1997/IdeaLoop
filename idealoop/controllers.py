@@ -134,6 +134,18 @@ def delete_idea(idea_id, actor, role):
     return _run(services.delete_idea, idea_id, actor, role)
 
 
+def archive_idea(idea_id, actor, role, reason):
+    return _run(services.archive_idea, idea_id, actor, role, reason)
+
+
+def restore_idea(idea_id, actor, role):
+    return _run(services.restore_idea, idea_id, actor, role)
+
+
+def join_idea(idea_id, actor, note):
+    return _run(services.join_existing_idea, idea_id, actor, note)
+
+
 def get_idea(idea_id):
     return _run(services.idea_detail, idea_id)
 

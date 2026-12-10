@@ -347,11 +347,14 @@ VALUE_GATE_CAP = 2.5
 
 
 def value_gate_applies(scores: dict) -> bool:
-    return scores["business_impact"]["score"] <= 2 and scores["strategic_alignment"]["score"] <= 2
+    return "strategic_alignment" in scores and (
+        scores["business_impact"]["score"] <= 2 and scores["strategic_alignment"]["score"] <= 2
+    )
 
 
 def weighted_overall(scores: dict) -> float:
-    raw = sum(WEIGHTS[c] * scores[c]["score"] for c in CRITERIA) / sum(WEIGHTS.values())
+    criteria = [c for c in CRITERIA if c in scores]
+    raw = sum(WEIGHTS[c] * scores[c]["score"] for c in criteria) / sum(WEIGHTS[c] for c in criteria)
     if value_gate_applies(scores):
         raw = min(raw, VALUE_GATE_CAP)
     return round(raw, 2)

@@ -16,6 +16,15 @@ class Actor(BaseModel):
     role: Role = "employee"
 
 
+class ArchiveIn(Actor):
+    reason: str = ""
+
+
+class JoinIn(BaseModel):
+    actor: str
+    note: str = ""
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=1024)
