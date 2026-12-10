@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
+  FileText,
   Pencil,
   Rocket,
   Save,
@@ -415,6 +416,14 @@ function IdeaDetails() {
             }}>
               <Sparkles size={16} /> Improve with AI
             </button>
+          )}
+
+          {!isAdmin && isContributor && (
+            <Link className="secondary-button"
+              to={`/user/chatbot?guide=${encodeURIComponent(idea.id)}`}
+              state={{ ideaTitle: idea.title }}>
+              <FileText size={16} aria-hidden="true" /> Generate implementation guide
+            </Link>
           )}
 
           {canDeleteIdea(idea) && (

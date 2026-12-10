@@ -26,4 +26,21 @@
 .copilot-thinking { color: var(--primary-color); font-size: 13px; }
 .copilot-compose { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--accent-surface); }
 .copilot-compose input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--accent-border); border-radius: 9px; font: inherit; }
-.copilot-compose input:focus-visible { outline: 2px solid #574272; outline-offset: 1px; }
+.copilot-compose input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+
+.copilot-guide-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px clamp(14px, 4vw, 26px);
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--primary-color);
+}
+.copilot-guide-bar > div { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.copilot-guide-bar a { font-weight: 700; }
+.copilot-guide-bar a:hover { text-decoration: underline; }
+.copilot-guide-bar p { margin-top: 3px; }
+.copilot-guide-download { display: grid; gap: 8px; }
+.copilot-guide-download button { justify-self: start; }

@@ -107,6 +107,24 @@ def _run_with_fallback(build_agent, message: str):
         raise last_exc
     return last_run
     
+def run_guide_model(instructions, payload, output_schema):
+    def build_agent(model_id):
+        return Agent(model=make_model(model_id), instructions=instructions,
+                     output_schema=output_schema, telemetry=False)
+
+    run = _run_with_fallback(build_agent, json.dumps(payload, ensure_ascii=False))
+    if run.status == RunStatus.error:
+        raise RuntimeError("The AI provider could not prepare the implementation guide.")
+    if isinstance(run.content, output_schema):
+        return run.content
+    try:
+        if isinstance(run.content, dict):
+            return output_schema.model_validate(run.content)
+        return output_schema.model_validate_json(run.content or "")
+    except ValueError as error:
+        raise RuntimeError("The AI returned an incomplete response. Please try again.") from error
+
+
 def playbook(name: str):
     pb = PLAYBOOKS.get_skill(name)
     if pb is None:

@@ -361,6 +361,18 @@ export async function sendChatMessage(message) {
   return data;
 }
 
+export async function sendGuideMessage(ideaId, message, history, finish) {
+  const { email } = getSessionActor();
+  const { data } = await api.post(`/ideas/${encodeURIComponent(ideaId)}/implementation-guide`, {
+    user_id: sessionStorage.getItem("userId"),
+    email,
+    message,
+    history,
+    finish,
+  });
+  return data;
+}
+
 export async function sendEmail(payload) {
   const { data } = await api.post("/email/send", payload);
   return data;

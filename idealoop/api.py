@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 
 from . import controllers, organization_services
+from .implementation_guide import GuideRequest, guide_turn, idea_context
 from . import services as s
 from .request_schemas import (
     Actor,
@@ -333,3 +334,12 @@ def send_mail(body: MailIn):
 @router.post("/chat", summary="Chat with the IdeaPool AI copilot")
 def chat(body: ChatIn):
     return controllers.chat(body.message, body.actor, body.role)
+
+
+@router.post("/ideas/{idea_id}/implementation-guide")
+def implementation_guide(idea_id: str, body: GuideRequest):
+    context = call(idea_context, idea_id, body)
+    try:
+        return guide_turn(context, body)
+    except Exception as error:
+        raise HTTPException(502, "The implementation guide service is unavailable. Please try again.") from error
