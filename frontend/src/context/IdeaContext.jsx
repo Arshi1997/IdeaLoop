@@ -4,8 +4,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { useLocation } from "react-router-dom";
 
 import {
   deleteIdeaApi,
@@ -16,6 +18,33 @@ import {
 
 const IdeaContext = createContext(null);
 const DRAFTS_STORAGE_KEY = "idealoop-drafts";
+const DRAFT_SEQUENCE_KEY = "idealoop-draft-sequence";
+
+function lastDraftNumber(drafts, userId) {
+  let saved = 0;
+  try {
+    saved = Number(localStorage.getItem(`${DRAFT_SEQUENCE_KEY}:${userId}`));
+  } catch {
+    // Fall back to the drafts already loaded in memory.
+  }
+  const prefix = `${userId}_DRAFT-`;
+  return drafts.reduce((max, draft) => {
+    const suffix = draft.id?.startsWith(prefix) ? draft.id.slice(prefix.length) : "";
+    return /^\d+$/.test(suffix) ? Math.max(max, Number(suffix)) : max;
+  }, Number.isSafeInteger(saved) && saved > 0 ? saved : 0);
+}
+
+function draftReference(userId, number) {
+  return `${userId}_DRAFT-${String(number).padStart(3, "0")}`;
+}
+
+function migrateDrafts(drafts, userId, email) {
+  let sequence = lastDraftNumber(drafts, userId);
+  return drafts.map((draft) => {
+    if (!draft.id?.startsWith("DRAFT-") || draft.email?.trim().toLowerCase() !== email) return draft;
+    return { ...draft, previousId: draft.id, id: draftReference(userId, ++sequence) };
+  });
+}
 
 function loadDrafts() {
   try {
@@ -61,16 +90,28 @@ function normalizeDraft(draft) {
 export function IdeaProvider({ children }) {
   const [backendIdeas, setBackendIdeas] = useState([]);
   const [drafts, setDrafts] = useState(loadDrafts);
+  const draftSequence = useRef(new Map());
+  // Session storage changes at sign-in and sign-out, alongside route navigation.
+  useLocation();
+  const userId = sessionStorage.getItem("userId");
+  const email = getSessionActor().email.trim().toLowerCase();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     try {
       localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+      if (userId) localStorage.setItem(`${DRAFT_SEQUENCE_KEY}:${userId}`, String(lastDraftNumber(drafts, userId)));
     } catch {
       // Ignore storage quota errors
     }
-  }, [drafts]);
+  }, [drafts, userId]);
+
+  useEffect(() => {
+    if (!userId || !email) return;
+    const timer = window.setTimeout(() => setDrafts((previous) => migrateDrafts(previous, userId, email)), 0);
+    return () => window.clearTimeout(timer);
+  }, [email, userId]);
 
   const refreshIdeas = useCallback(async () => {
     setLoading(true);
@@ -79,7 +120,7 @@ export function IdeaProvider({ children }) {
       const data = await fetchIdeas();
       setBackendIdeas(Array.isArray(data) ? data.map(normalizeBackendIdea) : []);
     } catch (err) {
-      setError(formatApiError(err, "Unable to reach IdeaLoop backend."));
+      setError(formatApiError(err, "Unable to reach IdeaPool backend."));
     } finally {
       setLoading(false);
     }
@@ -109,7 +150,18 @@ export function IdeaProvider({ children }) {
   );
 
   const saveDraft = useCallback((draftData) => {
-    const id = draftData.id || `DRAFT-${crypto.randomUUID().slice(0, 8)}`;
+    let id = draftData.id;
+    if (!id) {
+      const ownerId = userId || email;
+      const sequence = Math.max(draftSequence.current.get(ownerId) || 0, lastDraftNumber(drafts, ownerId)) + 1;
+      draftSequence.current.set(ownerId, sequence);
+      id = draftReference(ownerId, sequence);
+      try {
+        localStorage.setItem(`${DRAFT_SEQUENCE_KEY}:${ownerId}`, String(sequence));
+      } catch {
+        // Keep the sequence in memory if storage is full.
+      }
+    }
     const record = normalizeDraft({
       ...draftData,
       id,
@@ -117,10 +169,10 @@ export function IdeaProvider({ children }) {
     });
     setDrafts((prev) => {
       const exists = prev.some((d) => d.id === id);
-      return exists ? prev.map((d) => (d.id === id ? record : d)) : [record, ...prev];
+      return exists ? prev.map((d) => (d.id === id ? { ...d, ...record } : d)) : [record, ...prev];
     });
     return record;
-  }, []);
+  }, [drafts, email, userId]);
 
   const removeDraft = useCallback((draftId) => {
     setDrafts((prev) => prev.filter((d) => d.id !== draftId));

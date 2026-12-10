@@ -52,14 +52,14 @@ def build_branded_email_html(
                     <td style="padding-right:10px">
                       <img src="{logo_url}" width="27" height="27" alt="" style="display:block;border:0">
                     </td>
-                    <td style="color:#ffffff;font-family:Arial,sans-serif;font-size:19px;font-weight:bold">IdeaLoop</td>
+                    <td style="color:#ffffff;font-family:Arial,sans-serif;font-size:19px;font-weight:bold">IdeaPool</td>
                   </tr>
                 </table>
               </td>
             </tr>
             <tr>
               <td style="padding:0 30px">
-                <img src="{hero_url}" width="540" alt="IdeaLoop ideas moving from concept to impact" style="display:block;width:100%;max-width:540px;height:auto;border:0">
+                <img src="{hero_url}" width="540" alt="IdeaPool ideas moving from concept to impact" style="display:block;width:100%;max-width:540px;height:auto;border:0">
               </td>
             </tr>
             <tr>
@@ -70,12 +70,12 @@ def build_branded_email_html(
                 {action}
                 <hr style="height:1px;margin:30px 0 18px;border:0;background-color:#eeeaf5">
                 <p style="margin:0;color:#7b7288;font-family:Arial,sans-serif;font-size:12px;line-height:19px">
-                  Keep good ideas moving. This is an automated message from IdeaLoop; replies to this email are not monitored.
+                  Keep good ideas moving. This is an automated message from IdeaPool; replies to this email are not monitored.
                 </p>
               </td>
             </tr>
           </table>
-          <p style="margin:18px 0 0;color:#8b8499;font-family:Arial,sans-serif;font-size:11px">IdeaLoop &bull; Ideas into impact</p>
+          <p style="margin:18px 0 0;color:#8b8499;font-family:Arial,sans-serif;font-size:11px">IdeaPool &bull; Ideas into impact</p>
         </td>
       </tr>
     </table>

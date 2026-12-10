@@ -2,7 +2,7 @@
 
 from uuid import uuid4
 
-from .db import Project, User
+from .db import Project, User, allocate_user_id
 from .security import hash_password, verify_password
 from .services import WorkflowError
 
@@ -40,6 +40,13 @@ def authenticate_user(db, email, password):
     return _user_view(user)
 
 
+def active_account(db, user_id, email, role):
+    user = db.get(User, user_id)
+    if not user or user.email.casefold() != email.strip().casefold() or user.role != role:
+        return None
+    return _user_view(user)
+
+
 def list_users(db, actor, role):
     _require_admin(db, actor, role)
     return [_user_view(user) for user in db.list_users()]
@@ -53,7 +60,7 @@ def create_user(db, actor, role, name, email, department, password):
     if normalized_email == actor.strip().casefold():
         raise WorkflowError("The Admin account cannot be recreated as an employee.")
     user = User(
-        id=str(uuid4()),
+        id=allocate_user_id(db, "USER"),
         name=name.strip(),
         email=normalized_email,
         department=department.strip(),

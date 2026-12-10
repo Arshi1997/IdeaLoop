@@ -26,7 +26,7 @@ cors_origins = [
     if origin.strip()
 ]
 
-base_app = FastAPI(title="IdeaLoop API")
+base_app = FastAPI(title="IdeaPool API")
 base_app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,

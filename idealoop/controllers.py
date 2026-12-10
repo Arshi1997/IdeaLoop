@@ -36,6 +36,13 @@ def authenticate_user(body):
     return user
 
 
+def validate_account(user_id, email, role):
+    user = _run(organization_services.active_account, user_id, email, role)
+    if not user:
+        raise HTTPException(401, "Your IdeaPool session has ended. Sign in again.")
+    return user
+
+
 def list_users(actor, role):
     return _run(organization_services.list_users, actor, role)
 
@@ -125,6 +132,18 @@ def list_ideas(status):
 
 def delete_idea(idea_id, actor, role):
     return _run(services.delete_idea, idea_id, actor, role)
+
+
+def archive_idea(idea_id, actor, role, reason):
+    return _run(services.archive_idea, idea_id, actor, role, reason)
+
+
+def restore_idea(idea_id, actor, role):
+    return _run(services.restore_idea, idea_id, actor, role)
+
+
+def join_idea(idea_id, actor, note):
+    return _run(services.join_existing_idea, idea_id, actor, note)
 
 
 def get_idea(idea_id):

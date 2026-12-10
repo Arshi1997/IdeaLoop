@@ -1,7 +1,8 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, ChartNoAxesCombined, Compass, Eye, EyeOff, Lightbulb, Lock, Mail, Sparkles, Users } from "lucide-react";
 import { authenticateUser, formatApiError } from "../../api/idealoopApi";
+import BrandWordmark from "../../components/BrandWordmark";
 import "./Login.css";
 
 export default function Login() {
@@ -36,7 +37,7 @@ export default function Login() {
           <div className="login-wordmark">
             <span className="login-logo"><Lightbulb size={23} aria-hidden="true" /></span>
             <span className="login-brand-text">
-              <strong>IdeaLoop</strong>
+              <strong><BrandWordmark /></strong>
               <em>AI Powered ideathon platform</em>
             </span>
           </div>
@@ -44,7 +45,7 @@ export default function Login() {
             <h1>Give good ideas a place to grow.</h1>
             <p>Share proposals, work with teammates, and track approved ideas through delivery.</p>
           </div>
-          <ul className="login-workflow" aria-label="IdeaLoop workflow">
+          <ul className="login-workflow" aria-label="IdeaPool workflow">
             <li><Compass size={17} aria-hidden="true" /> Explore</li>
             <li><Lightbulb size={17} aria-hidden="true" /> Submit</li>
             <li><Sparkles size={17} aria-hidden="true" /> Get insights</li>
@@ -55,7 +56,7 @@ export default function Login() {
         <form className="login-form" onSubmit={handleLogin} onChange={() => setError("")}>
           <header className="login-heading">
             <h2>Welcome back</h2>
-            <p>Sign in to your IdeaLoop workspace.</p>
+            <p>Sign in to your IdeaPool workspace.</p>
           </header>
           <div className="login-field">
             <label htmlFor="email">Email address</label>

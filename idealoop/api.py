@@ -1,4 +1,4 @@
-"""HTTP routes for the IdeaLoop application."""
+"""HTTP routes for the IdeaPool application."""
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
@@ -7,6 +7,7 @@ from . import controllers
 from . import services as s
 from .request_schemas import (
     Actor,
+    ArchiveIn,
     LoginIn,
     ChatIn,
     CollaborationInvite,
@@ -14,6 +15,7 @@ from .request_schemas import (
     CommentIn,
     FormSuggestionsIn,
     IdeaIn,
+    JoinIn,
     ImpactIn,
     ImplementationProgressIn,
     MailIn,
@@ -32,7 +34,7 @@ from .request_schemas import (
 )
 from .schemas import FormSuggestions
 
-router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
+router = APIRouter(prefix="/api/idealoop", tags=["IdeaPool"])
 
 
 # Routes not yet moved into controllers.py call services directly through this helper,
@@ -63,6 +65,11 @@ class JoinIn(BaseModel):
 @router.post("/auth/login", response_model=UserOut, summary="Authenticate a database-backed account")
 def login(body: LoginIn):
     return controllers.authenticate_user(body)
+
+
+@router.get("/auth/session", response_model=UserOut)
+def validate_session(user_id: str, email: str, role: Role):
+    return controllers.validate_account(user_id, email, role)
 
 
 @router.get("/admin/users", response_model=list[UserOut])
@@ -128,11 +135,11 @@ def analyse(idea_id: str):
 
 @router.get("/ai-pending", summary="Ideas saved without an AI evaluation (AI was unavailable)")
 def ai_pending():
-    return call(s.ideas_pending_ai)
+    return controllers.ai_pending()
 
 @router.post("/ideas/{idea_id}/join", summary="Join an existing idea as a contributor instead of submitting a duplicate")
 def join(idea_id: str, body: JoinIn):
-    return call(s.join_existing_idea, idea_id, body.actor, body.note)
+    return controllers.join_idea(idea_id, body.actor, body.note)
 
 @router.get("/ideas")
 def list_ideas(status: str = ""):
@@ -145,12 +152,12 @@ def delete_idea(idea_id: str, actor: str, role: Role = "employee"):
 
 @router.post("/ideas/{idea_id}/archive", summary="Archive an idea with a reason; all versions and history are kept")
 def archive(idea_id: str, body: ArchiveIn):
-    return call(s.archive_idea, idea_id, body.actor, body.role, body.reason)
+    return controllers.archive_idea(idea_id, body.actor, body.role, body.reason)
 
 
 @router.post("/ideas/{idea_id}/restore", summary="Restore an archived idea to its previous status")
 def restore(idea_id: str, body: Actor):
-    return call(s.restore_idea, idea_id, body.actor, body.role)
+    return controllers.restore_idea(idea_id, body.actor, body.role)
 
 @router.get("/ideas/{idea_id}", summary="Everything about one idea, including the audit trail")
 def get_idea(idea_id: str):
@@ -304,6 +311,6 @@ def send_mail(body: MailIn):
     return controllers.send_mail(body)
 
 
-@router.post("/chat", summary="Chat with the IdeaLoop AI copilot")
+@router.post("/chat", summary="Chat with the IdeaPool AI copilot")
 def chat(body: ChatIn):
     return controllers.chat(body.message, body.actor, body.role)

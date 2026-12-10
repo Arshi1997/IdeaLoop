@@ -144,7 +144,7 @@ def notify(db, idea_id, message):
             link = f"{base_url}/{role_path}/ideas/{idea_id}"
             send_email(
                 recipient,
-                f"IdeaLoop update: {idea_id}",
+                f"IdeaPool update: {idea_id}",
                 f"{message}\n\nView the idea: {link}",
                 build_branded_email_html(
                     "An update on your idea",
@@ -347,11 +347,14 @@ VALUE_GATE_CAP = 2.5
 
 
 def value_gate_applies(scores: dict) -> bool:
-    return scores["business_impact"]["score"] <= 2 and scores["strategic_alignment"]["score"] <= 2
+    return "strategic_alignment" in scores and (
+        scores["business_impact"]["score"] <= 2 and scores["strategic_alignment"]["score"] <= 2
+    )
 
 
 def weighted_overall(scores: dict) -> float:
-    raw = sum(WEIGHTS[c] * scores[c]["score"] for c in CRITERIA) / sum(WEIGHTS.values())
+    criteria = [c for c in CRITERIA if c in scores]
+    raw = sum(WEIGHTS[c] * scores[c]["score"] for c in criteria) / sum(WEIGHTS[c] for c in criteria)
     if value_gate_applies(scores):
         raw = min(raw, VALUE_GATE_CAP)
     return round(raw, 2)
@@ -832,11 +835,40 @@ def dashboard(db) -> dict:
             "impact": impact, "impact_totals": totals, "execution_progress": progress}
 
 
+def notification_kind(channel: str, message: str) -> str:
+    if channel == "Admin":
+        return "review_alert"
+    text = message.casefold()
+    if text.startswith("new idea "):
+        return "submission"
+    if text.startswith("ai "):
+        return "ai"
+    if ": milestone " in text or any(f" -> {status} by " in text for status in ("in progress", "delivered")):
+        return "implementation"
+    if " -> " in text:
+        return "status"
+    return "idea"
+
+
+def notification_idea_status(message: str, current_status: str | None) -> str | None:
+    text = message.casefold()
+    if text.startswith("new idea "):
+        return "Submitted"
+    # Workflow notifications record the destination status before the actor and reason.
+    transition = text.rsplit("': ", 1)[-1].split(" by ", 1)[0]
+    previous, arrow, destination = transition.partition(" -> ")
+    if arrow:
+        for status, destinations in TRANSITIONS.items():
+            if status.casefold() == previous:
+                return next((value for value in destinations if value.casefold() == destination), current_status)
+    return current_status
+
+
 def notifications(db, actor: str, role: str, limit: int = 50) -> list[dict]:
     from . import collabs
 
     identity = actor.strip().casefold()
-    events = collabs.notifications(db, actor, role) if identity else []
+    events = [{**event, "kind": "collaboration"} for event in collabs.notifications(db, actor, role)] if identity else []
     rows = db.query(Notification).order_by(Notification.id.desc()).all()
     for row in rows:
         idea = db.get(Idea, row.idea_id) if row.idea_id else None
@@ -850,6 +882,8 @@ def notifications(db, actor: str, role: str, limit: int = 50) -> list[dict]:
             events.append({
                 "idea_id": row.idea_id,
                 "message": row.message,
+                "kind": notification_kind(row.channel, row.message),
+                "idea_status": notification_idea_status(row.message, idea.status if idea else None),
                 "at": row.created_at,
             })
 
@@ -1017,6 +1051,11 @@ def record_human_version(db, idea, fields: dict, author: str):
     new = {f: (fields.get(f) or getattr(idea, f) or "") for f in TEXT_FIELDS}
     changes = [{"field": f, "before": getattr(idea, f) or "", "after": new[f], "reason": f"edited by {author}"}
                for f in TEXT_FIELDS if new[f] != (getattr(idea, f) or "")]
+    department = fields.get("department")
+    if department is not None and department != idea.department:
+        changes.append({"field": "department", "before": idea.department or "", "after": department,
+                        "reason": f"edited by {author}"})
+        idea.department = department
     if not changes:
         return None
     pending = _open_proposal(db, idea.id)

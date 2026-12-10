@@ -31,7 +31,7 @@ export default function Leaderboard({ role }) {
     <main className="leaderboard-page">
       <header className="leaderboard-hero">
         <div className="leaderboard-hero-icon"><Trophy size={25} /></div>
-        <p className="leaderboard-eyebrow">IDEALOOP · CELEBRATING BRIGHT IDEAS</p>
+        <p className="leaderboard-eyebrow">IDEAPOOL · CELEBRATING BRIGHT IDEAS</p>
         <h1>Innovation leaderboard</h1>
         <p>See the ideas making a difference across your organization.</p>
         <div className="leaderboard-total"><strong>{ranked.length}</strong><span>submitted ideas ranked</span></div>

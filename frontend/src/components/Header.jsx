@@ -1,6 +1,7 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Lightbulb, LogOut, Menu } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import BrandWordmark from "./BrandWordmark";
 import { fetchNotifications } from "../api/idealoopApi";
 import { getUnreadNotificationCount, READ_EVENT } from "../api/notificationState";
 
@@ -66,7 +67,7 @@ export default function Header({ role, toggleSidebar }) {
         <Link className="header-wordmark" to={`${rolePath}/dashboard`}>
           <span className="header-brand-icon"><Lightbulb size={21} aria-hidden="true" /></span>
           <span className="header-brand-text">
-            <strong>IdeaLoop</strong>
+            <strong><BrandWordmark /></strong>
             <em>AI Powered ideathon platform</em>
           </span>
         </Link>
@@ -87,7 +88,7 @@ export default function Header({ role, toggleSidebar }) {
         aria-describedby="signout-description" onClose={() => signOutButton.current?.focus()}>
         <span className="signout-dialog-icon"><LogOut size={23} aria-hidden="true" /></span>
         <h2 id="signout-title">Do you want to sign out?</h2>
-        <p id="signout-description">You’ll return to the IdeaLoop sign-in page.</p>
+        <p id="signout-description">You’ll return to the IdeaPool sign-in page.</p>
         <form method="dialog" className="signout-dialog-actions">
           <button ref={cancelButton} className="secondary-button" type="submit">Cancel</button>
           <button className="primary-button" type="button" onClick={signOut}>Sign out</button>

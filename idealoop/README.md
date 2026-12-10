@@ -1,4 +1,4 @@
-# IdeaLoop AI
+# IdeaPool AI
 
 One agent, one playbook per function. The AI recommends; people decide; code enforces the rules.
 

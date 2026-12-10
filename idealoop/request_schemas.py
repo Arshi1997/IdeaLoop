@@ -1,4 +1,4 @@
-"""Validated request models for the IdeaLoop HTTP API."""
+"""Validated request models for the IdeaPool HTTP API."""
 
 from decimal import Decimal
 from datetime import datetime
@@ -14,6 +14,15 @@ Role = Literal["employee", "committee", "owner"]
 class Actor(BaseModel):
     actor: str
     role: Role = "employee"
+
+
+class ArchiveIn(Actor):
+    reason: str = ""
+
+
+class JoinIn(BaseModel):
+    actor: str
+    note: str = ""
 
 
 class LoginIn(BaseModel):
@@ -75,6 +84,7 @@ class FormSuggestionsIn(BaseModel):
 
 class RevisionIn(BaseModel):
     author: str
+    department: str | None = None
     title: str = ""
     description: str = ""
     expected_impact: str = ""

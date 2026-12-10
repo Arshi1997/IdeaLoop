@@ -87,7 +87,7 @@ def invite(db, target_id, actor, source, additional_ids=()):
             try:
                 send_email(
                     recipient,
-                    f"IdeaLoop collaboration request: {row.id}",
+                    f"IdeaPool collaboration request: {row.id}",
                     f"{requester} invited you to collaborate on a similar idea.\n\nAccept or decline here: {collabs_url}",
                     build_branded_email_html(
                         "You are invited to collaborate",
@@ -95,7 +95,7 @@ def invite(db, target_id, actor, source, additional_ids=()):
                         app_url,
                         "Review invitation",
                         collabs_url,
-                        "A new IdeaLoop collaboration request is waiting for you.",
+                        "A new IdeaPool collaboration request is waiting for you.",
                     ),
                 )
             except Exception as exc:
@@ -180,7 +180,7 @@ def respond(db, collab_id, actor, revision, action, draft, role="employee"):
         try:
             send_email(
                 recipient,
-                f"IdeaLoop collaboration update: {state['reference']}",
+                f"IdeaPool collaboration update: {state['reference']}",
                 f"{message}\n\nOpen collaboration: {collabs_url}",
                 build_branded_email_html(
                     "Collaboration update",

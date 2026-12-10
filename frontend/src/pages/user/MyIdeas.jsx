@@ -1,8 +1,9 @@
 import { useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, Plus, Search } from "lucide-react";
+import { Check, Plus, Search, Trash2 } from "lucide-react";
 
+import DeleteConfirmation from "../../components/DeleteConfirmation";
 import IdeaTable from "../../components/IdeaTable";
 import { useIdeas } from "../../context/IdeaContext";
 import {
@@ -17,7 +18,7 @@ const progressStages = ["Design", "Development", "Testing", "Maintenance", "Live
 const progressStatuses = new Set(["Approved", "In Progress", "Delivered"]);
 
 function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
-  const { ideas, error, refreshIdeas } = useIdeas();
+  const { ideas, error, refreshIdeas, canDeleteIdea, deleteIdea } = useIdeas();
   const navigate = useNavigate();
   const { actor, email } = getSessionActor();
 
@@ -33,6 +34,26 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
   const [scope, setScope] = useState("mine");
   const [progressDrafts, setProgressDrafts] = useState({});
   const [savingProgress, setSavingProgress] = useState(null);
+  const [draftToDelete, setDraftToDelete] = useState(null);
+  const [deletingDraft, setDeletingDraft] = useState(false);
+
+  async function confirmDeleteDraft() {
+    if (!draftToDelete || deletingDraft) return;
+    setDeletingDraft(true);
+    try {
+      if (await deleteIdea(draftToDelete.id)) {
+        toast.success("Draft deleted.");
+        setDraftToDelete(null);
+      } else {
+        toast.error("Could not delete this draft.");
+      }
+    } catch (error) {
+      toast.error(formatApiError(error, "Could not delete this draft."));
+    } finally {
+      setDeletingDraft(false);
+    }
+  }
+
   const [visibleCount, setVisibleCount] = useState(0);
 
   const fixedStatuses = Array.isArray(fixedStatus)
@@ -41,15 +62,15 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
     ? null
     : [fixedStatus];
 
-  const filteredIdeas = ideas
-    .filter((idea) => {
-      if (scope === "mine" && !isUserIdea(idea, email)) {
-        return false;
-      }
-      if (scope === "all" && idea.isDraft) {
-        return false;
-      }
+  const scopedIdeas = ideas.filter((idea) =>
+    scope === "mine" ? isUserIdea(idea, email) : !idea.isDraft
+  );
+  const statusOptions = [...new Set([...scopedIdeas.map((idea) => idea.status), status])]
+    .filter((option) => option && option !== "All")
+    .sort((a, b) => a.localeCompare(b));
 
+  const filteredIdeas = scopedIdeas
+    .filter((idea) => {
       const matchesSearch = `${idea.id} ${idea.title} ${idea.department || ""}`
         .toLowerCase()
         .includes(search.toLowerCase());
@@ -186,30 +207,39 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
           <select
             aria-label="Scope"
             value={scope}
-            onChange={(e) => setScope(e.target.value)}
+            onChange={(event) => {
+              setScope(event.target.value);
+              setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete("status");
+                return next;
+              });
+            }}
           >
             <option value="mine">My Ideas</option>
             <option value="all">All Org Ideas</option>
           </select>
 
-          {!fixedStatuses && (
+          {!fixedStatuses && statusOptions.length > 0 && (
             <select
               aria-label="Filter by status"
               value={status}
-              onChange={(e) => setParams(e.target.value === "All" ? {} : { status: e.target.value })}
+              onChange={(event) => {
+                const value = event.target.value;
+                setParams((previous) => {
+                  const next = new URLSearchParams(previous);
+                  if (value === "All") next.delete("status");
+                  else next.set("status", value);
+                  return next;
+                });
+              }}
             >
-              <option value="All">All Status</option>
-              <option value="Submitted">Submitted</option>
-              <option value="Re-submitted">Re-submitted</option>
-              <option value="Under Review">Under Review</option>
-              <option value="Needs Revision">Needs Revision</option>
-              <option value="Approved">Approved</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Delivered">Delivered</option>
-              <option value="Rejected">Rejected</option>
-              <option value="Merged">Merged</option>
-              <option value="Collabed">Collabed</option>
-              <option value="Draft">Draft</option>
+              <option value="All">All statuses</option>
+              {statusOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option === "Pending" ? "Pending review" : option === "Active" ? "Approved & active" : option}
+                </option>
+              ))}
             </select>
           )}
 
@@ -226,9 +256,16 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
         </div>
 
         <IdeaTable
+          hideStatusFilter
           ideas={filteredIdeas}
           showUser={scope === "all"}
           renderProgress={renderProgress}
+          renderActions={filteredIdeas.some(canDeleteIdea) ? (idea) => canDeleteIdea(idea) && (
+            <button type="button" className="delete-icon-button" title="Delete draft"
+              aria-label={`Delete draft ${idea.title}`} onClick={() => setDraftToDelete(idea)}>
+              <Trash2 size={17} aria-hidden="true" />
+            </button>
+          ) : undefined}
           onVisibleCountChange={setVisibleCount}
         />
 
@@ -236,6 +273,10 @@ function MyIdeas({ title = "My Ideas", fixedStatus = "All" }) {
           Showing {visibleCount} {visibleCount === 1 ? "idea" : "ideas"}
         </p>
       </section>
+      {draftToDelete && (
+        <DeleteConfirmation idea={draftToDelete} busy={deletingDraft}
+          onConfirm={confirmDeleteDraft} onCancel={() => setDraftToDelete(null)} />
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
-# IdeaLoop
+# IdeaPool
 
-IdeaLoop is an AI-powered ideathon platform. Employees submit and collaborate on ideas, and administrators review proposals and track delivery.
+IdeaPool is an AI-powered ideathon platform. Employees submit and collaborate on ideas, and administrators review proposals and track delivery.
 
 ## Local setup and run (Windows)
 
@@ -38,3 +38,7 @@ Open the local URL printed by Vite. The development proxy targets `http://127.0.
 Optional display values are `IDEALOOP_ADMIN_NAME` and `IDEALOOP_ADMIN_DEPARTMENT`. All user accounts and organization projects are stored in the backend database; user passwords are stored as salted hashes. Existing browser-local account/project data is not imported, per the fresh-start choice. The application still uses caller-supplied roles for API requests; production deployments require server-managed sessions and authorization.
 
 See [API contracts](API_CONTRACTS.md) for integration and [implementation progress](IMPLEMENTATION_PROGRESS.md) for verification and handoff.
+
+### Demonstrate notification filters
+
+Open Notifications as an admin or user with recent activity. Select an idea status or Collab Requests, or search by message text, idea ID, or collaboration ID. Select the active filter again to clear it. The count shows how many updates match.
