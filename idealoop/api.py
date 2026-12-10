@@ -1,8 +1,10 @@
 """HTTP routes for the IdeaLoop application."""
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+from pydantic import BaseModel
 
 from . import controllers
+from . import services as s
 from .request_schemas import (
     Actor,
     LoginIn,
@@ -31,6 +33,31 @@ from .request_schemas import (
 from .schemas import FormSuggestions
 
 router = APIRouter(prefix="/api/idealoop", tags=["IdeaLoop"])
+
+
+# Routes not yet moved into controllers.py call services directly through this helper,
+# with the same error mapping as the rest of the API.
+def call(fn, *args, **kw):
+    try:
+        with s.session() as db:
+            return fn(db, *args, **kw)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except s.WorkflowError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"AI service error: {e}")
+
+
+class ArchiveIn(Actor):
+    reason: str = ""
+
+
+class JoinIn(BaseModel):
+    actor: str
+    note: str = ""              # optional: what the user would add to the existing idea
 
 
 @router.post("/auth/login", response_model=UserOut, summary="Authenticate a database-backed account")
@@ -87,41 +114,11 @@ def suggest_form_fields(body: FormSuggestionsIn):
     return controllers.suggest_form_fields(body.fields)
 
 
-<<<<<<< HEAD
-class UpdateIn(BaseModel):
-    author: str
-    body: str
-
-
-class ImpactIn(BaseModel):
-    actor: str
-    realised: float
-    basis: Literal["estimated", "measured"]
-    
-class VersionDecisionIn(Actor):
-    reason: str = ""
-
-
-class ArchiveIn(Actor):
-    reason: str = ""
-
-
 # ---------- ideas
 @router.post("/ideas", summary="Submit an idea: duplicate check first, then save + evaluate",
              description="Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
                          "already exists. Resend with confirm_new=true to submit anyway, or call "
                          "/ideas/{id}/join to join the existing idea. Otherwise returns status 'submitted'.")
-=======
-@router.post(
-    "/ideas",
-    summary="Submit an idea: duplicate check first, then save + evaluate",
-    description=(
-        "Returns status 'possible_duplicate' with matches (nothing saved) when the idea "
-        "already exists. Resend with confirm_new=true to submit anyway, or call "
-        "/collabs/{id}/invite to invite its submitter. Otherwise returns status 'submitted'."
-    ),
-)
->>>>>>> 4820390b44414be94e2d6f7e569570be4dde6a67
 def submit(body: IdeaIn):
     return controllers.submit_idea(body)
 
@@ -160,7 +157,6 @@ def get_idea(idea_id: str):
     return controllers.get_idea(idea_id)
 
 @router.get("/similar", summary="Live 'similar ideas exist' check while typing (no LLM)")
-<<<<<<< HEAD
 def similar(text: str):
     hits = call(s.similar_while_typing, text)
     return {"message": f"{len(hits)} similar idea(s) exist" if hits else "No similar ideas", "matches": hits}
@@ -169,10 +165,6 @@ def similar(text: str):
 @router.post("/ideas/{idea_id}/evaluate", summary="Re-run evaluate-idea + improve-idea")
 def evaluate(idea_id: str):
     return call(lambda db: s.evaluation_view(s.evaluate_and_save(db, idea_id, "manual", "ai")))
-=======
-def similar(text: str, submitter: str):
-    return controllers.find_similar(text, submitter)
->>>>>>> 4820390b44414be94e2d6f7e569570be4dde6a67
 
 
 @router.post("/ideas/{idea_id}/overlaps", summary="Run duplicate detection (similarity + detect-overlaps)")
@@ -257,7 +249,7 @@ def respond_collab(
     background_tasks: BackgroundTasks,
 ):
     result = controllers.respond_collaboration(collab_id, body)
-    if result["idea_id"]:
+    if result.get("idea_id"):
         background_tasks.add_task(controllers.analyse_idea, result["idea_id"])
     return result
 
