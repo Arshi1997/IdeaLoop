@@ -113,6 +113,11 @@ def get_playbook(name: str) -> dict:
     }
 
 
+def all_ideas(db) -> list[dict]:
+    """Every idea as a plain dict (used by the similarity search)."""
+    return [idea_dict(i) for i in db.query(Idea).order_by(Idea.id)]
+
+
 def _get(db, idea_id: str) -> Idea:
     idea = db.get(Idea, idea_id)
     if not idea:
@@ -203,7 +208,9 @@ def check_duplicates(db, data: dict, submitter: str, pool=None, *, for_collabora
     draft = {"id": "NEW", "title": data["title"], "department": data.get("department"),
              "description": data["description"], "expected_impact": data.get("expected_impact"),
              "status": "Draft", "version": 1}
-    pool = [i for i in all_ideas(db) if i["status"] not in CLOSED_STATUSES]
+    if pool is None:
+        pool = all_ideas(db)
+    pool = [i for i in pool if i["status"] not in CLOSED_STATUSES]
     cands = similarity.rank(similarity.idea_text(draft), pool, k=SIMILAR_TOP_K)
     if not cands:
         return {"matches": [], "related": [], "candidates": [], "ai_available": True}
@@ -303,7 +310,16 @@ def _run_ai_analysis(db, idea_id: str, trigger: str) -> dict:
                             "It will need a retry.")
         return {"ai_status": "pending", "ai_error": str(e)[:300],
                 "overlaps": None, "evaluation": None, "proposal": None}
-    return {"ai_status": "done", "overlaps": None, "evaluation": evaluation_view(ev)}
+    # Link related ideas and propose merges (challenge min-have #2). Runs after the evaluation is
+    # saved, so an overlap-check failure never loses the scores.
+    overlaps = None
+    try:
+        overlaps = detect_and_save(db, idea_id, actor="ai")
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        audit(db, idea_id, "ai", "ai_overlap_check_failed", trigger=trigger, error=str(e)[:500])
+    return {"ai_status": "done", "overlaps": overlaps, "evaluation": evaluation_view(ev)}
 
 
 def analyse_idea(db, idea_id: str) -> dict:
@@ -528,7 +544,7 @@ TRANSITIONS = {
     "Submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
     "Re-submitted": {"Under Review", "Merged", "Collabed", "Approved", "Needs Revision", "Rejected"},
     "Under Review": {"Approved", "Needs Revision", "Rejected", "Merged", "Collabed"},
-    "Needs Revision": {"Submitted", "Rejected", "Merged"},
+    "Needs Revision": {"Submitted", "Re-submitted", "Rejected", "Merged"},
     "Rejected": set(),
     "Approved": {"In Progress"},
     "In Progress": {"Delivered"},
@@ -536,9 +552,9 @@ TRANSITIONS = {
     "Merged": set(),
     "Archived": set(),          # left only through restore_idea
 }
-ARCHIVABLE = {"Submitted", "Under Review", "Needs Revision", "Parked"}
+ARCHIVABLE = {"Submitted", "Re-submitted", "Under Review", "Needs Revision"}
 MERGEABLE = {"Submitted", "Under Review", "Needs Revision"}
-DECISIONS = {"Approved", "Needs Revision", "Parked"}
+DECISIONS = {"Approved", "Needs Revision", "Rejected"}   # admin only, reason required
 # Moves that have their own endpoint with extra steps, so the generic transition refuses them.
 SPECIAL = {"Merged": "accept a merge proposal", "In Progress": "start execution with an owner",
            "Submitted": "revise the idea", "Archived": "archive the idea"}
@@ -698,8 +714,9 @@ def _impact_row(m: ImpactMetric) -> dict:
 
 # ---------------------------------------------------------------- 5. views and dashboard
 
-STAGE = {"Submitted": 0, "Under Review": 1, "Needs Revision": 1, "Parked": 1, "Merged": 1,
-         "Approved": 2, "In Progress": 2, "Delivered": 3, "Archived": 0}
+STAGE = {"Submitted": 0, "Re-submitted": 0, "Under Review": 1, "Needs Revision": 1, "Parked": 1,
+         "Rejected": 1, "Merged": 1, "Collabed": 1, "Approved": 2, "In Progress": 2, "Delivered": 3,
+         "Archived": 0}
 
 
 def _idea_summary(db, i: Idea) -> dict:
