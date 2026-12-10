@@ -16,6 +16,7 @@ import {
 
 import toast from "../../components/toast";
 import DeleteConfirmation from "../../components/DeleteConfirmation";
+import ImplementationAdvisor from "../../components/ImplementationAdvisor";
 import { useIdeas } from "../../context/IdeaContext";
 import {
   acceptVersion,
@@ -833,6 +834,18 @@ function IdeaDetails() {
           {["Approved", "In Progress", "Delivered"].includes(idea.status) && (
             <p>Current stage: {detail.implementation_progress?.stage || "Not set"}</p>
           )}
+
+          {["Approved", "In Progress"].includes(idea.status) &&
+            (isAdmin || isContributor ||
+              [idea.owner, idea.submitter].some((p) => String(p || "").toLowerCase() === email.toLowerCase())) && (
+              <ImplementationAdvisor
+                ideaId={idea.id}
+                actor={actor}
+                role={backendRole}
+                hasMilestones={milestones.length > 0}
+                onChanged={loadDetail}
+              />
+            )}
 
 
           {idea.status === "Approved" && isAdmin && (
