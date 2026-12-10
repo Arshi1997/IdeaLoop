@@ -6,25 +6,25 @@
   flex-wrap: wrap;
   gap: 16px;
   padding: clamp(20px, 4vw, 36px);
-  border: 1px solid #f0d4ba;
+  border: 1px solid var(--accent-border);
   border-radius: 20px;
-  background: radial-gradient(ellipse at 100% 0%, #ffdfb8, transparent 72%), #fff8f0;
+  background: radial-gradient(ellipse at 100% 0%, var(--accent-border), transparent 72%), var(--panel-surface);
 }
 .admin-dashboard-hero h1 { font-size: clamp(25px, 4vw, 38px); letter-spacing: -.04em; }
-.admin-dashboard-hero p { margin-top: 6px; color: #6b5b51; }
+.admin-dashboard-hero p { margin-top: 6px; color: var(--primary-color); }
 .admin-dashboard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
 .admin-dashboard-card {
-  --tone: #9b4b25;
-  --tint: #fff0e2;
+  --tone: #574272;
+  --tint: #f1eafa;
   position: relative;
   display: grid;
   justify-items: start;
   gap: 6px;
   padding: 16px;
   border-radius: 15px;
-  border: 1px solid #eaddd2;
-  background: white;
-  color: #43352c;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--text-color);
   font-size: 13px;
 }
 .admin-dashboard-card[data-tone="pending"] { --tone: #87580d; --tint: #fff2d6; }

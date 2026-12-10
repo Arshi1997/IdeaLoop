@@ -11,7 +11,7 @@ import {
 
 const statuses = [
   { label: "Draft", color: "#64748b", icon: FileText },
-  { label: "Submitted", color: "#cb7e42", icon: FileText },
+  { label: "Submitted", color: "#7756a4", icon: FileText },
   { label: "Re-submitted", color: "#b45309", icon: RefreshCw },
   { label: "Under Review", color: "#d97706", icon: Clock },
   { label: "Approved", color: "#16a34a", icon: CheckCircle },

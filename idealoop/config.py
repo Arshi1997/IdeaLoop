@@ -54,7 +54,7 @@ GEMINI_THINKING_LEVEL = {"low": "low", "medium": "medium", "high": "high"}.get(E
 # IDEALOOP_DB_URL=postgresql://user:pass@localhost:5432/postgres
 DB_URL = os.getenv("IDEALOOP_DB_URL", f"sqlite:///{HERE / 'idealoop.db'}")
 
-# Rubric weights (configurable).
+# Evaluation score weights.
 WEIGHTS = json.loads(os.getenv("IDEALOOP_WEIGHTS", "null")) or {
     "business_impact": 0.25,
     "technical_feasibility": 0.20,

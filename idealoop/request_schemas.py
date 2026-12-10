@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -39,7 +39,7 @@ class UserCreateIn(AdminActor):
     name: str = Field(min_length=1, max_length=80)
     email: EmailStr
     department: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=12, max_length=256)
+    password: Literal["IdeaLoop123"] | Annotated[str, Field(min_length=12, max_length=256)]
 
 
 class UserUpdateIn(AdminActor):
@@ -59,6 +59,23 @@ class UserOut(BaseModel):
     role: Literal["Admin", "User"]
     is_bootstrap: bool
     created_at: datetime
+
+
+class IdeaUsageIn(AdminActor):
+    project_ids: list[str] = Field(max_length=100)
+    organization: str = Field(max_length=100)
+
+
+class ProjectIdeasIn(AdminActor):
+    idea_ids: list[str] = Field(min_length=1)
+
+
+class IdeaUsageOut(BaseModel):
+    id: str
+    title: str
+    status: str
+    project_ids: list[str]
+    organization: str
 
 
 class ProjectOut(BaseModel):

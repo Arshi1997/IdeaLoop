@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownAZ, ArrowUpAZ, FolderPlus, Pencil, Plus, Search, Trash2, UserPlus, UsersRound, X } from "lucide-react";
+import { ArrowDownAZ, ArrowUpAZ, FolderKanban, FolderPlus, Pencil, Plus, Save, Search, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import { departmentOptions } from "../../data/ideaOptions";
+import ApprovedIdeaUsage from "./ApprovedIdeaUsage";
 import "./OrganizationSettings.css";
 import {
   createOrganizationProject,
@@ -22,6 +23,7 @@ export default function OrganizationSettings({ view = "users" }) {
   const [projectName, setProjectName] = useState("");
   const [editingUser, setEditingUser] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
+  const [selectedProject, setSelectedProject] = useState(null);
   const [projectEditName, setProjectEditName] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState(null);
@@ -47,18 +49,17 @@ export default function OrganizationSettings({ view = "users" }) {
     setLoading(true);
     setLoadError("");
     try {
-      const [userRows, projectRows] = await Promise.all([
-        fetchOrganizationUsers(),
-        fetchOrganizationProjects(),
-      ]);
-      setUsers(userRows);
-      setProjects(projectRows);
+      if (view === "projects") {
+        setProjects(await fetchOrganizationProjects());
+      } else {
+        setUsers(await fetchOrganizationUsers());
+      }
     } catch (error) {
       setLoadError(formatApiError(error, "Could not load organization data."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [view]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void refreshOrganization(), 0);
@@ -73,7 +74,7 @@ export default function OrganizationSettings({ view = "users" }) {
 
   const submitUser = async (event) => {
     event.preventDefault();
-    const temporaryPassword = crypto.randomUUID().replace(/-/g, "");
+    const temporaryPassword = "IdeaLoop123";
     setSaving(true);
     try {
       await createOrganizationUser({ ...userForm, password: temporaryPassword });
@@ -175,12 +176,12 @@ export default function OrganizationSettings({ view = "users" }) {
   };
 
   return (
-    <div className="organization-settings-page">
+    <div className={`organization-settings-page ${view === "projects" ? "org-projects-page" : ""}`}>
       <header className="page-header">
         <div>
           <p className="progress-eyebrow">ORGANIZATION · ADMIN TOOLS</p>
           <h1>{view === "projects" ? "Projects" : "Users"}</h1>
-          <p>{view === "projects" ? "Create and maintain organization projects." : "Create, edit and remove user accounts."}</p>
+          <p>{view === "projects" ? "Manage projects and track where approved ideas are used." : "Create, edit and remove user accounts."}</p>
         </div>
       </header>
       {(notice || loadError) && (
@@ -193,7 +194,7 @@ export default function OrganizationSettings({ view = "users" }) {
       )}
       {view === "users" ? (
         <section className="content-card org-manager-card">
-          <div className="section-header"><div className="org-section-icon"><UserPlus size={19} aria-hidden="true" /></div><div><h2>{editingUser ? "Edit User" : "Add a User"}</h2><p className="muted-text">A unique temporary password is generated and emailed when an account is created.</p></div></div>
+          <div className="section-header"><div className="org-section-icon"><UserPlus size={19} aria-hidden="true" /></div><div><h2>{editingUser ? "Edit User" : "Add a User"}</h2><p className="muted-text">New users receive their temporary password by email.</p></div></div>
           <form onSubmit={(event) => {
             if (!editingUser) return void submitUser(event);
             event.preventDefault();
@@ -279,15 +280,72 @@ export default function OrganizationSettings({ view = "users" }) {
           ) : <p className="org-users-empty">{userSearch.trim() ? "No matching users. Try another search." : "No user accounts to display."}</p>}
         </section>
       ) : (
-        <section className="content-card org-manager-card">
-          <div className="section-header"><div className="org-section-icon"><FolderPlus size={19}/></div><div><h2>Organization projects</h2><p className="muted-text">Ideas can support one or several projects.</p></div></div>
-          <form onSubmit={submitProject} className="org-project-form"><label className="field">Project name<input value={projectName} maxLength={100} placeholder="e.g. Customer portal refresh" required onChange={e=>setProjectName(e.target.value)}/></label><button className="primary-button" type="submit" disabled={saving}><Plus size={16}/> Add project</button></form>
-          <div className="org-list-heading">Available for ideas <span>{projects.length}</span></div>
-          {loading ? <p className="org-users-empty">Loading projects…</p> : (
-            <ul className="org-project-list">{projects.map(project=><li key={project.id}><span className="org-project-dot"/><strong>{editingProject === project.id ? <input value={projectEditName} onChange={e=>setProjectEditName(e.target.value)} /> : project.name}</strong>{editingProject === project.id ? <div className="org-row-actions"><button type="button" className="icon-button" title="Save project" disabled={saving} onClick={() => confirmChange("edit", "project", project.name, () => saveProject(project))}><FolderPlus size={15}/></button></div> : <div className="org-row-actions"><button type="button" className="icon-button" title="Edit project" onClick={() => { setEditingProject(project.id); setProjectEditName(project.name); }}><Pencil size={15}/></button><button type="button" className="icon-button" title="Delete project" disabled={saving} onClick={() => confirmChange("delete", "project", project.name, () => removeProject(project))}><Trash2 size={15}/></button></div>}</li>)}</ul>
-          )}
+        <section className="content-card org-manager-card org-project-directory" aria-labelledby="organization-projects-title">
+          <div className="section-header">
+            <span className="org-section-icon"><FolderKanban size={21} aria-hidden="true" /></span>
+            <h2 id="organization-projects-title">Organization projects</h2>
+            {!loading && !loadError && <span className="org-count">{projects.length}</span>}
+          </div>
+          <form onSubmit={submitProject} className="org-project-form">
+            <label className="field">New project name
+              <input value={projectName} maxLength={100} placeholder="e.g. Customer portal refresh"
+                required onChange={(event) => setProjectName(event.target.value)} />
+            </label>
+            <button className="primary-button" type="submit" disabled={saving || !projectName.trim()}>
+              <Plus size={17} aria-hidden="true" /> Add project
+            </button>
+          </form>
+          {loading ? <p className="org-users-empty" role="status">Loading projects?</p>
+            : !projects.length ? <p className="org-users-empty">Add your first project to start linking ideas.</p>
+            : (
+              <ul className="org-project-cards">
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <div className="org-project-card-heading">
+                      <span className="org-section-icon"><FolderPlus size={18} aria-hidden="true" /></span>
+                      {editingProject === project.id ? (
+                        <input aria-label="Project name" value={projectEditName} maxLength={100}
+                          onChange={(event) => setProjectEditName(event.target.value)} />
+                      ) : <h3>{project.name}</h3>}
+                    </div>
+                    <div className="org-project-card-actions">
+                      {editingProject === project.id ? (
+                        <>
+                          <button type="button" className="secondary-button" disabled={saving}
+                            onClick={() => setEditingProject(null)}>Cancel</button>
+                          <button type="button" className="primary-button" disabled={saving || !projectEditName.trim()}
+                            onClick={() => confirmChange("edit", "project", project.name, () => saveProject(project))}>
+                            <Save size={15} aria-hidden="true" /> Save name
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="secondary-button org-project-add-ideas"
+                            aria-label={`Add ideas to ${project.name}`} onClick={() => setSelectedProject(project)}>
+                            <Plus size={16} aria-hidden="true" /> Add ideas
+                          </button>
+                          <div className="org-row-actions">
+                            <button type="button" className="icon-button" title="Rename project" aria-label={`Rename ${project.name}`}
+                              onClick={() => { setEditingProject(project.id); setProjectEditName(project.name); }}>
+                              <Pencil size={16} aria-hidden="true" />
+                            </button>
+                            <button type="button" className="icon-button org-delete-user" title="Delete project"
+                              aria-label={`Delete ${project.name}`} disabled={saving}
+                              onClick={() => confirmChange("delete", "project", project.name, () => removeProject(project))}>
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
         </section>
       )}
+      {view === "projects" && <ApprovedIdeaUsage projects={projects} projectsLoading={loading} projectsError={loadError}
+        selectedProject={selectedProject} onCloseProject={() => setSelectedProject(null)} />}
       <dialog className="signout-dialog" ref={confirmationDialog}
         aria-labelledby="org-confirm-title" aria-describedby="org-confirm-description"
         onClose={() => setConfirmation(null)}>

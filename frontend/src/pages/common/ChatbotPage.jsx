@@ -2,6 +2,7 @@ import BrandWordmark from "../../components/BrandWordmark";
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send, Sparkles } from "lucide-react";
 import { formatApiError, sendChatMessage } from "../../api/idealoopApi";
+import CopilotReply from "./CopilotReply";
 import "./ChatbotPage.css";
 
 export default function ChatbotPage() {
@@ -24,14 +25,6 @@ export default function ChatbotPage() {
       ];
   const [suggestedReplies, setSuggestedReplies] = useState([]);
 
-  function cleanReply(text) {
-    return String(text || "")
-      .replace(/[*_~`]+/g, "")
-      .replace(/^#{1,6}\s*/gm, "")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
   useEffect(() => {
     const history = historyRef.current;
     if (history) history.scrollTop = history.scrollHeight;
@@ -46,7 +39,7 @@ export default function ChatbotPage() {
     setError("");
     try {
       const result = await sendChatMessage(text);
-      const reply = cleanReply(result.reply || "No reply returned.");
+      const reply = result.reply?.trim() || "No reply returned.";
       setMessages((previous) => [...previous, { sender: "ai", text: reply }]);
       setSuggestedReplies(uiRole === "Admin"
         ? ["Approve a low-risk idea", "Request revision", "Explain the rejected ideas"]
@@ -84,7 +77,7 @@ export default function ChatbotPage() {
         {messages.map(({ sender, text }, index) => (
           <article className={`copilot-message ${sender}`} key={index}>
             <strong>{sender === "ai" ? "IdeaPool AI" : "You"}</strong>
-            <p>{text}</p>
+            {sender === "ai" ? <CopilotReply text={text} /> : <p>{text}</p>}
           </article>
         ))}
         {!sending && suggestedReplies.length > 0 && (

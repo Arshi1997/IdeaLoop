@@ -27,28 +27,28 @@
   padding: clamp(20px, 4vw, 38px);
   border: 1px solid var(--border-color);
   border-radius: 18px;
-  background: radial-gradient(ellipse at right top, #ffe4cc, transparent 63%), #f5f9ff;
+  background: radial-gradient(ellipse at right top, var(--accent-surface), transparent 63%), var(--panel-surface);
 }
 .collab-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 12px; }
-.collab-reference { display: inline-flex; gap: 6px; align-items: center; color: #874422; font-size: 13px; font-weight: 700; }
+.collab-reference { display: inline-flex; gap: 6px; align-items: center; color: var(--primary-color); font-size: 13px; font-weight: 700; }
 .collab-detail-hero h2 { max-width: 32ch; font-size: clamp(24px, 4vw, 41px); line-height: 1.13; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .collab-detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .collab-detail-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.collab-panel { min-width: 0; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border-color); border-radius: 15px; background: #fff; overflow-wrap: anywhere; }
+.collab-panel { min-width: 0; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border-color); border-radius: 15px; background: var(--surface); overflow-wrap: anywhere; }
 .collab-panel h2, .collab-impact h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 19px; }
-.collab-panel h2 svg, .collab-impact h3 svg { flex-shrink: 0; color: #a64c25; }
+.collab-panel h2 svg, .collab-impact h3 svg { flex-shrink: 0; color: var(--primary-color); }
 .collab-proposal-description, .collab-impact p { max-width: 76ch; color: var(--secondary-text); white-space: pre-wrap; line-height: 1.65; }
-.collab-impact { margin-top: 18px; padding: 14px; border-radius: 10px; background: #edf5fd; }
+.collab-impact { margin-top: 18px; padding: 14px; border-radius: 10px; background: var(--panel-surface); }
 .collab-impact h3 { font-size: 15px; }
 .collab-draft-history { margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 12px; }
 .collab-draft-history summary { color: var(--primary-color); font-weight: 650; cursor: pointer; }
 .collab-draft-history h3 { margin-top: 10px; }
-.collab-status { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 999px; background: #edf1f7; color: #40526a; font-size: 12px; font-weight: 650; }
-.collab-status[data-status="approved"], .collab-status[data-status="accepted"] { background: #e4f4ea; color: #216144; }
-.collab-status[data-status="pending"], .collab-status[data-status="awaiting_response"] { background: #fff0d7; color: #774711; }
-.collab-status[data-status="declined"] { background: #fcebe9; color: #963b35; }
+.collab-status { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 999px; background: var(--surface-muted); color: var(--secondary-text); font-size: 12px; font-weight: 650; }
+.collab-status[data-status="approved"], .collab-status[data-status="accepted"] { background: var(--success-surface); color: var(--success-text); }
+.collab-status[data-status="pending"], .collab-status[data-status="awaiting_response"] { background: var(--accent-surface); color: var(--secondary-text); }
+.collab-status[data-status="declined"] { background: var(--danger-surface); color: var(--danger-text); }
 .collab-approval-count, .collab-approval-note { color: var(--secondary-text); font-size: 13px; }
-.collab-approval-progress { display: block; width: 100%; margin: 7px 0 14px; accent-color: #23704c; }
+.collab-approval-progress { display: block; width: 100%; margin: 7px 0 14px; accent-color: var(--success-text); }
 .collab-approval-list, .collab-source-grid { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .collab-approval-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px; border: 1px solid var(--border-color); border-radius: 10px; }
 .collab-approval-person { flex: 1 1 145px; min-width: 0; }
@@ -56,7 +56,7 @@
 .collab-approval-note { margin-top: 12px; }
 .collab-source-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
 .collab-source-grid li { display: grid; align-content: start; gap: 6px; padding: 13px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-surface); }
-.collab-source-grid small { color: #874422; font-weight: 700; }
+.collab-source-grid small { color: var(--primary-color); font-weight: 700; }
 .collab-source-grid span { color: var(--secondary-text); font-size: 13px; }
 @media (max-width: 850px) {
   .collab-detail-grid { grid-template-columns: minmax(0, 1fr); }

@@ -116,6 +116,22 @@ export async function fetchOrganizationProjects() {
   return data;
 }
 
+export async function fetchIdeaUsage(signal) {
+  const { data } = await api.get("/admin/idea-usage", { params: adminRequestContext(), signal });
+  return data;
+}
+
+export async function updateIdeaUsage(ideaId, usage) {
+  const { data } = await api.put(`/admin/idea-usage/${encodeURIComponent(ideaId)}`, adminRequestBody(usage));
+  return data;
+}
+
+export async function addIdeasToProject(projectId, ideaIds) {
+  const { data } = await api.post(`/admin/projects/${encodeURIComponent(projectId)}/ideas`,
+    adminRequestBody({ idea_ids: ideaIds }));
+  return data;
+}
+
 export async function createOrganizationProject(name) {
   const { data } = await api.post("/admin/projects", adminRequestBody({ name }));
   return data;
@@ -147,9 +163,10 @@ export function isUserIdea(idea, email) {
   );
 }
 
-export async function fetchIdeas(status = "") {
+export async function fetchIdeas(status = "", signal) {
   const { data } = await api.get("/ideas", {
     params: status ? { status } : {},
+    signal,
   });
   return data;
 }
